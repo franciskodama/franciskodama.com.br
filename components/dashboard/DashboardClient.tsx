@@ -1,727 +1,1308 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { signOut } from 'next-auth/react';
 import {
-  Activity,
-  Mail,
-  Send,
-  Shield,
   ArrowRightLeft,
-  DollarSign,
-  FileText,
-  Copy,
-  CheckCircle2,
-  ExternalLink,
-  RefreshCw,
-  Globe,
+  BookOpen,
+  CalendarDays,
   Check,
-  Server,
-  ArrowLeft,
+  ChevronDown,
+  Cloud,
+  CloudFog,
+  CloudLightning,
+  CloudRain,
+  CloudSnow,
+  CloudSun,
+  Copy,
+  ExternalLink,
+  Flame,
+  Globe,
+  Languages,
+  Link2,
   LogOut,
+  Mail,
+  Plus,
+  Receipt,
+  RefreshCw,
+  Shield,
+  StickyNote,
+  Sun,
+  Target,
+  TrendingDown,
+  TrendingUp,
+  Trash2,
+  Trophy,
+  Wallet,
+  Wind,
+  X,
 } from 'lucide-react';
-import { CanadaFlagCircle } from '@/components/flags/CanadaFlagCircle';
-import { BrazilFlagCircle } from '@/components/flags/BrazilFlagCircle';
+import {
+  calendar,
+  cheatSheets,
+  english,
+  habit,
+  linkGroups,
+  mori,
+  netWorth,
+  spending,
+  weekLabel,
+  weeklyFocus,
+} from './mockData';
+import type { LinkGroup } from './mockData';
+import type { PortfolioTraffic } from '@/lib/portfolio-traffic';
+import {
+  LANES,
+  PRACTICES,
+  TODAY_LIMIT,
+  addDays,
+  addYears,
+  daysBetween,
+  formatDate,
+  practiceStats,
+  shortDay,
+  type BoardTask,
+  type DashboardData,
+  type DeadlineItem,
+  type Lane,
+  type TodayInfo,
+  type WeatherNow,
+} from '@/lib/dashboard-shared';
+import {
+  addTask as addTaskAction,
+  deleteDeadline as deleteDeadlineAction,
+  deleteTask as deleteTaskAction,
+  moveTask as moveTaskAction,
+  renewDeadline as renewDeadlineAction,
+  saveDeadline as saveDeadlineAction,
+  saveScratchpad,
+  setCheckIn,
+  setTaskDone as setTaskDoneAction,
+} from '@/app/dashboard/actions';
 
-interface DashboardClientProps {
-  userEmail: string;
-  userName?: string | null;
-  userImage?: string | null;
+// Runs a Server Action when the database is connected; a no-op on mock data.
+type Persist = <T>(fn: () => Promise<T>, onDone?: (result: T) => void) => void;
+const PersistContext = createContext<Persist>(() => {});
+const usePersist = () => useContext(PersistContext);
+
+const newId = () => crypto.randomUUID();
+
+const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+// ---------- Shared pieces ----------
+
+function Card({
+  title,
+  icon,
+  source,
+  action,
+  className = '',
+  mock = false,
+  children,
+}: {
+  title: string;
+  icon: React.ReactNode;
+  source: string;
+  action?: React.ReactNode;
+  className?: string;
+  mock?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <section className={`border border-gray-200 rounded-sm bg-white p-5 sm:p-6 shadow-xs flex flex-col ${className}`}>
+      <header className='flex items-center justify-between gap-3 mb-4'>
+        <h2 className='font-mono text-sm font-bold text-zinc-900 flex items-center gap-2'>
+          {icon}
+          {title}
+        </h2>
+        <div className='flex items-center gap-3'>
+          {action}
+          <span className='text-[10px] font-mono uppercase tracking-wider text-zinc-500 whitespace-nowrap'>
+            {source}
+          </span>
+          {mock && (
+            <span
+              title='Placeholder numbers: this card is not connected to its source yet'
+              className='text-[10px] font-mono uppercase tracking-wider px-1.5 py-px rounded-sm bg-yellow/20 text-zinc-700 whitespace-nowrap'
+            >
+              mock
+            </span>
+          )}
+        </div>
+      </header>
+      {children}
+    </section>
+  );
 }
 
-export function DashboardClient({
-  userEmail,
-}: DashboardClientProps) {
-  const [activeTab, setActiveTab] = useState<'mori' | 'uptime' | 'currency' | 'notes'>('mori');
+function Sparkline({ values, className = '' }: { values: number[]; className?: string }) {
+  const w = 160;
+  const h = 40;
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const pts = values
+    .map((v, i) => {
+      const x = (i / (values.length - 1)) * w;
+      const y = h - ((v - min) / (max - min || 1)) * (h - 4) - 2;
+      return `${x.toFixed(1)},${y.toFixed(1)}`;
+    })
+    .join(' ');
+  return (
+    <svg viewBox={`0 0 ${w} ${h}`} className={className} preserveAspectRatio='none' aria-hidden>
+      <polyline points={pts} fill='none' stroke='currentColor' strokeWidth='2' strokeLinejoin='round' />
+    </svg>
+  );
+}
 
-  // Monkey Mori state
-  const [lastCheckIn, setLastCheckIn] = useState<string>('Today at 09:15 AM');
-  const [isCheckingIn, setIsCheckingIn] = useState(false);
-  const [checkInSuccess, setCheckInSuccess] = useState(false);
-  const [testEmailRecipient, setTestEmailRecipient] = useState(userEmail);
-  const [testEmailType, setTestEmailType] = useState('REMINDER_1');
-  const [testSending, setTestSending] = useState(false);
-  const [testSentResult, setTestSentResult] = useState<string | null>(null);
+function daysLeftStyle(days: number) {
+  if (days <= 60) return 'bg-red-50 text-brand border-red-200';
+  if (days <= 180) return 'bg-amber-50 text-amber-700 border-amber-200';
+  return 'bg-gray-50 text-zinc-600 border-gray-200';
+}
 
-  // Scratchpad state initialized lazily
-  const [scratchpad, setScratchpad] = useState<string>(() => {
-    if (typeof window !== 'undefined') {
-      return localStorage.getItem('fk_hub_scratchpad') || '';
-    }
-    return '';
-  });
-  const [copiedNotes, setCopiedNotes] = useState(false);
+// ---------- Panels ----------
 
-  // Currency Converter state
-  const [cadAmount, setCadAmount] = useState<number>(100);
-  const cadToBrlRate = 4.18;
-  const usdToBrlRate = 5.62;
+// Sends a test Monkey Mori alert email (Resend) to the signed-in address.
+function MoriTestAlert({ email }: { email: string }) {
+  const [open, setOpen] = useState(false);
+  const [type, setType] = useState('REMINDER_1');
+  const [state, setState] = useState<'idle' | 'sending' | string>('idle');
 
-  // Clocks
-  const [timeCanada, setTimeCanada] = useState('');
-  const [timeBrazil, setTimeBrazil] = useState('');
-
-  useEffect(() => {
-    const updateClocks = () => {
-      const now = new Date();
-      setTimeCanada(
-        now.toLocaleTimeString('en-CA', {
-          timeZone: 'America/Toronto',
-          hour: '2-digit',
-          minute: '2-digit',
-          second: '2-digit',
-        })
-      );
-      setTimeBrazil(
-        now.toLocaleTimeString('pt-BR', {
-          timeZone: 'America/Sao_Paulo',
-          hour: '2-digit',
-          minute: '2-digit',
-          second: '2-digit',
-        })
-      );
-    };
-
-    updateClocks();
-    const interval = setInterval(updateClocks, 1000);
-    return () => clearInterval(interval);
-  }, []);
-
-  const handleNotesChange = (val: string) => {
-    setScratchpad(val);
-    localStorage.setItem('fk_hub_scratchpad', val);
-  };
-
-  const handleCheckIn = () => {
-    setIsCheckingIn(true);
-    setTimeout(() => {
-      setIsCheckingIn(false);
-      setCheckInSuccess(true);
-      const now = new Date();
-      setLastCheckIn(`Today at ${now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`);
-      setTimeout(() => setCheckInSuccess(false), 3000);
-    }, 600);
-  };
-
-  const handleSendTestEmail = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setTestSending(true);
-    setTestSentResult(null);
-
+  const send = async () => {
+    setState('sending');
     try {
       const res = await fetch('/api/resend/test', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          to: testEmailRecipient,
-          type: testEmailType,
-        }),
+        body: JSON.stringify({ to: email, type }),
       });
-
       const data = await res.json();
-      if (res.ok) {
-        setTestSentResult(`Dispatch queued successfully: ${data.message || 'Email sent!'}`);
-      } else {
-        setTestSentResult(`Info: ${data.message || 'Simulation mode - check RESEND_API_KEY'}`);
-      }
+      setState(res.ok ? (data.simulated ? 'Simulated (no RESEND_API_KEY)' : `Sent to ${email}`) : data.error || 'Failed');
     } catch {
-      setTestSentResult('Simulated dispatch sent to queue (configure RESEND_API_KEY in .env.local for production).');
-    } finally {
-      setTestSending(false);
+      setState('Failed');
     }
   };
 
-  const copyNotes = () => {
-    navigator.clipboard.writeText(scratchpad);
-    setCopiedNotes(true);
-    setTimeout(() => setCopiedNotes(false), 2000);
+  return (
+    <div className='relative'>
+      <button
+        onClick={() => setOpen((o) => !o)}
+        title='Send a test alert email'
+        aria-label='Send a test alert email'
+        aria-expanded={open}
+        className='text-zinc-400 hover:text-black cursor-pointer'
+      >
+        <Mail className='w-3.5 h-3.5' />
+      </button>
+      {open && (
+        <div className='absolute right-0 top-full mt-1.5 z-50 w-64 rounded-sm border border-gray-200 bg-white shadow-md p-3 space-y-2'>
+          <p className='font-mono text-[11px] font-semibold text-zinc-800'>Test alert email</p>
+          <select value={type} onChange={(e) => setType(e.target.value)} aria-label='Alert type' className={inputClass}>
+            <option value='REMINDER_1'>Stage 1: friendly reminder</option>
+            <option value='REMINDER_2'>Stage 2: urgent countdown</option>
+            <option value='TRIGGERED'>Stage 3: protocol triggered</option>
+          </select>
+          <button
+            onClick={send}
+            disabled={state === 'sending'}
+            className='w-full rounded-full bg-black hover:bg-brand disabled:opacity-50 py-1.5 text-white text-[11px] font-mono font-semibold cursor-pointer'
+          >
+            {state === 'sending' ? 'Sending...' : `Send to ${email}`}
+          </button>
+          {state !== 'idle' && state !== 'sending' && <p className='font-mono text-[10px] text-zinc-500'>{state}</p>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function MoriCard({ email }: { email: string }) {
+  const [checking, setChecking] = useState(false);
+  const [last, setLast] = useState(mori.lastCheckIn);
+
+  const checkIn = () => {
+    setChecking(true);
+    setTimeout(() => {
+      setChecking(false);
+      setLast(`Today, ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`);
+    }, 600);
   };
 
   return (
-    <div className='min-h-screen bg-white text-zinc-900 flex flex-col font-sans selection:bg-blue selection:text-white'>
-      {/* Dedicated Private Mission Control Header */}
-      <header className='sticky top-0 z-40 border-b border-gray-100 bg-white/90 backdrop-blur-md px-4 sm:px-8 py-3.5 flex items-center justify-between'>
-        <div className='flex items-center gap-4'>
-          <Link href='/' className='flex items-center group'>
-            <Image
-              src='/images/logo-fkodama.png'
-              alt='fkodama'
-              width={120}
-              height={44}
-              priority
-              className='h-7 sm:h-8 w-auto group-hover:opacity-80 transition-opacity'
-            />
-          </Link>
-          <div className='h-4 w-px bg-gray-200 hidden sm:block'></div>
-          <Link
-            href='/'
-            className='inline-flex items-center gap-1.5 text-xs font-mono text-zinc-500 hover:text-brand transition-colors'
-          >
-            <ArrowLeft className='w-3.5 h-3.5' />
-            <span>Public Site</span>
-          </Link>
+    <Card title='Monkey Mori' icon={<Shield className='w-4 h-4 text-brand' />} source='monkey-mori' mock action={<MoriTestAlert email={email} />}>
+      <div className='flex items-center gap-2 mb-1'>
+        <span className='w-2 h-2 rounded-full bg-emerald-500' />
+        <span className='font-mono text-lg font-bold text-emerald-700'>{mori.status}</span>
+      </div>
+      <p className='font-mono text-xs text-zinc-600'>
+        Last check-in: <span className='text-zinc-900 font-semibold'>{last}</span>
+      </p>
+      <p className='font-mono text-xs text-zinc-500 mt-0.5'>Next reminder in {mori.nextReminderInDays} days</p>
+      <div className='mt-auto pt-4 flex flex-wrap items-center justify-between gap-2'>
+        <span className='font-mono text-[11px] text-zinc-500 flex items-center gap-1 whitespace-nowrap'>
+          <Check className='w-3 h-3 text-emerald-600' /> Job ran {mori.jobLastRun}
+        </span>
+        <button
+          onClick={checkIn}
+          disabled={checking}
+          className='rounded-full flex gap-1.5 items-center whitespace-nowrap bg-black hover:bg-brand py-2 px-4 text-white text-xs font-mono font-semibold transition-colors cursor-pointer disabled:opacity-50'
+        >
+          {checking ? <RefreshCw className='w-3.5 h-3.5 animate-spin' /> : <Shield className='w-3.5 h-3.5' />}
+          Check in
+        </button>
+      </div>
+    </Card>
+  );
+}
+
+function HabitCard() {
+  const pct = Math.min(100, Math.round((habit.days / habit.best) * 100));
+  return (
+    <Card title='Consistency' icon={<Flame className='w-4 h-4 text-yellow' />} source='handyfor.me' mock>
+      <p className='font-mono text-xs text-zinc-500'>{habit.label}</p>
+      <p className='font-mono text-5xl font-bold text-zinc-950 tracking-tight mt-1'>{habit.days}</p>
+      <div className='mt-auto pt-4'>
+        <div className='h-1.5 rounded-full bg-gray-100 overflow-hidden'>
+          <div className='h-full bg-yellow' style={{ width: `${pct}%` }} />
         </div>
+        <p className='font-mono text-[11px] text-zinc-500 mt-1.5'>
+          Since {habit.since} · Best: {habit.best} days ({habit.best - habit.days} to beat it)
+        </p>
+      </div>
+    </Card>
+  );
+}
 
-        {/* Center Pill: Private Indicator */}
-        <div className='hidden md:flex items-center gap-2 px-3 py-1 rounded-full bg-gray-50 border border-gray-200 text-xs font-mono text-zinc-700'>
-          <span className='relative flex h-2 w-2'>
-            <span className='animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75'></span>
-            <span className='relative inline-flex rounded-full h-2 w-2 bg-emerald-500'></span>
-          </span>
-          <span className='font-semibold tracking-tight'>Mission Control</span>
-        </div>
+function NetWorthCard() {
+  const up = netWorth.changeMonth >= 0;
+  return (
+    <Card title='Net worth' icon={<Wallet className='w-4 h-4 text-emerald-700' />} source='trezo' mock>
+      <p className='font-mono text-3xl font-bold text-zinc-950 tracking-tight'>
+        ${netWorth.value.toLocaleString('en-CA')}
+        <span className='text-sm text-zinc-500 font-medium ml-1'>{netWorth.currency}</span>
+      </p>
+      <p className={`font-mono text-xs mt-1 flex items-center gap-1 ${up ? 'text-emerald-700' : 'text-brand'}`}>
+        {up ? <TrendingUp className='w-3.5 h-3.5' /> : <TrendingDown className='w-3.5 h-3.5' />}
+        {up ? '+' : ''}${netWorth.changeMonth.toLocaleString('en-CA')} ({netWorth.changeMonthPct}%) this month
+      </p>
+      <Sparkline values={netWorth.history} className='mt-auto pt-3 w-full h-12 text-emerald-600' />
+      <p className='font-mono text-[10px] text-zinc-500 mt-1'>Last 12 months</p>
+    </Card>
+  );
+}
 
-        {/* Right Side: User & Sign Out */}
-        <div className='flex items-center gap-3 sm:gap-4'>
-          <div className='hidden sm:flex items-center gap-1.5 text-xs font-mono text-zinc-500'>
-            <span className='text-zinc-400'>Signed in:</span>
-            <span className='text-zinc-900 font-medium'>{userEmail}</span>
-          </div>
-
-          <button
-            onClick={() => signOut({ callbackUrl: '/' })}
-            title='Sign out'
-            className='inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-gray-200 hover:border-black bg-white text-xs font-mono text-zinc-700 hover:text-black transition-colors cursor-pointer shadow-2xs'
-          >
-            <LogOut className='w-3.5 h-3.5' />
-            <span>Sign Out</span>
-          </button>
-        </div>
-      </header>
-
-      {/* Hero Section */}
-      <div className='relative border-b border-gray-100 bg-white'>
-        <div className='relative bg-[url(/images/tile-1-black.png)] bg-size-[5px]'>
-          <div className='bg-linear-to-b from-white via-white/80 to-white w-full h-full absolute top-0 pointer-events-none'></div>
-          <div className='container mx-auto px-4 sm:px-6 py-10 sm:py-14 relative'>
-            <div className='max-w-5xl mx-auto'>
-              <div className='flex flex-col md:flex-row md:items-end justify-between gap-6'>
-                <div>
-                  <div className='inline-block text-xs uppercase py-1 px-3 bg-white font-mono italic text-zinc-800 border border-gray-200 rounded-sm mb-3 shadow-2xs'>
-                    Private Command Center
+function CalendarCard({ todayIndex }: { todayIndex: number }) {
+  return (
+    <Card
+      title={`This week · ${weekLabel}`}
+      icon={<CalendarDays className='w-4 h-4 text-blue' />}
+      source='google calendar'
+      mock
+      className='lg:col-span-2'
+    >
+      <div className='grid grid-cols-1 sm:grid-cols-7 gap-2'>
+        {DAYS.map((d, i) => {
+          const events = calendar.filter((e) => e.day === i);
+          const isToday = i === todayIndex;
+          return (
+            <div
+              key={d}
+              className={`rounded-sm border p-2 min-h-24 ${isToday ? 'border-black bg-gray-50' : 'border-gray-100'}`}
+            >
+              <p className={`font-mono text-[11px] font-semibold mb-2 ${isToday ? 'text-black' : 'text-zinc-500'}`}>
+                {d}
+                {isToday && <span className='ml-1 text-brand'>·</span>}
+              </p>
+              <div className='space-y-1.5'>
+                {events.map((e) => (
+                  <div
+                    key={e.time + e.title}
+                    className={`rounded-sm px-1.5 py-1 border-l-2 ${
+                      e.kind === 'tomato' ? 'border-brand bg-red-50' : 'border-blue bg-blue-50'
+                    }`}
+                  >
+                    <p className='font-mono text-[10px] text-zinc-500'>{e.time}</p>
+                    <p className='font-mono text-[11px] text-zinc-900 leading-tight'>
+                      {e.kind === 'influency' ? e.host : e.title}
+                    </p>
                   </div>
-                  <h1 className='text-3xl sm:text-4xl md:text-5xl font-bold tracking-tight text-black mb-2'>
-                    Mission Control
-                  </h1>
-                  <p className='text-sm sm:text-base text-zinc-600 font-mono'>
-                    Do Brasil para o Canadá. Telemetry, emergency dispatch, currency, and developer utilities.
-                  </p>
-                </div>
-
-                {/* Status Badges */}
-                <div className='flex flex-wrap items-center gap-2 sm:gap-3 text-xs font-mono shrink-0'>
-                  <div className='flex items-center gap-2 px-3 py-1.5 rounded-full bg-gray-50 border border-gray-200'>
-                    <span className='relative flex h-2 w-2'>
-                      <span className='animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75'></span>
-                      <span className='relative inline-flex rounded-full h-2 w-2 bg-emerald-500'></span>
-                    </span>
-                    <span className='text-zinc-700 font-medium'>All Systems Active</span>
-                  </div>
-                </div>
+                ))}
               </div>
             </div>
+          );
+        })}
+      </div>
+      <div className='flex flex-wrap gap-4 mt-3 font-mono text-[11px] text-zinc-500'>
+        <span className='flex items-center gap-1.5'>
+          <span className='w-2.5 h-2.5 rounded-sm bg-brand' /> Tomato events
+        </span>
+        <span className='flex items-center gap-1.5'>
+          <span className='w-2.5 h-2.5 rounded-sm bg-blue' /> InFluency (Silvia, Pnina, Monico)
+        </span>
+      </div>
+    </Card>
+  );
+}
+
+function PracticeCard({ initial, today }: { initial: Record<string, string[]>; today: string }) {
+  const persist = usePersist();
+  const [checkIns, setCheckIns] = useState(initial);
+
+  const toggle = (practiceId: string, day: string) => {
+    const days = checkIns[practiceId] ?? [];
+    const done = !days.includes(day);
+    setCheckIns((prev) => ({
+      ...prev,
+      [practiceId]: done ? [...(prev[practiceId] ?? []), day] : (prev[practiceId] ?? []).filter((d) => d !== day),
+    }));
+    persist(() => setCheckIn(practiceId, day, done));
+  };
+
+  return (
+    <Card title='Daily practice' icon={<Target className='w-4 h-4 text-brand' />} source='check-ins'>
+      <ul className='space-y-3'>
+        {PRACTICES.map((p) => {
+          const { last7, streak, best } = practiceStats(checkIns[p.id] ?? [], today);
+          const doneToday = last7[6];
+          return (
+            <li key={p.id} className='flex items-center gap-3'>
+              <button
+                onClick={() => toggle(p.id, today)}
+                title={doneToday ? 'Undo today' : 'Mark today'}
+                aria-pressed={doneToday}
+                className={`w-7 h-7 shrink-0 rounded-full border flex items-center justify-center transition-colors cursor-pointer ${
+                  doneToday ? 'bg-black border-black text-white' : 'border-gray-300 text-transparent hover:border-black'
+                }`}
+              >
+                <Check className='w-3.5 h-3.5' />
+              </button>
+              <div className='flex-1 min-w-0'>
+                <p className='font-mono text-xs text-zinc-900 font-semibold truncate'>{p.label}</p>
+                <div className='flex gap-1 mt-1'>
+                  {last7.map((v, i) => {
+                    const day = addDays(today, i - 6);
+                    return (
+                      <button
+                        key={day}
+                        onClick={() => toggle(p.id, day)}
+                        title={`${shortDay(day)}: ${v ? 'done (click to undo)' : 'missed (click to fill in)'}`}
+                        aria-label={`${p.label}, ${shortDay(day)}`}
+                        className={`w-3 h-1.5 rounded-full cursor-pointer hover:ring-1 hover:ring-zinc-400 ${v ? 'bg-emerald-500' : 'bg-gray-200'}`}
+                      />
+                    );
+                  })}
+                </div>
+              </div>
+              <div className='text-right shrink-0'>
+                <p className='font-mono text-sm font-bold text-zinc-950 flex items-center gap-1 justify-end'>
+                  <Flame className={`w-3.5 h-3.5 ${streak > 0 ? 'text-yellow' : 'text-zinc-300'}`} />
+                  {streak}
+                </p>
+                <p className='font-mono text-[10px] text-zinc-500'>best {best}</p>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </Card>
+  );
+}
+
+// Reusable link menu: grouped links, closes on outside click or Esc.
+// Internal links (starting with "/") open in the same tab; others open a new tab.
+function LinkMenu({
+  label,
+  icon,
+  groups,
+  showCount = false,
+}: {
+  label: string;
+  icon: React.ReactNode;
+  groups: LinkGroup[];
+  showCount?: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+
+  return (
+    <div ref={ref} className='relative'>
+      <button
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        aria-haspopup='menu'
+        className='flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-gray-200 hover:border-black bg-white text-[11px] font-mono text-zinc-700 hover:text-black transition-colors cursor-pointer'
+      >
+        {icon}
+        {label}
+        {showCount && <span className='text-zinc-500'>{groups.reduce((n, g) => n + g.links.length, 0)}</span>}
+        <ChevronDown className={`w-3 h-3 transition-transform ${open ? 'rotate-180' : ''}`} />
+      </button>
+      {open && (
+        <div
+          role='menu'
+          className='absolute right-0 top-full mt-1.5 z-50 w-60 max-h-[70vh] overflow-y-auto rounded-sm border border-gray-200 bg-white shadow-md py-1'
+        >
+          {groups
+            .filter((g) => g.links.length > 0)
+            .map((g, gi) => (
+              <div key={g.label} role='group' aria-label={g.label} className={gi > 0 ? 'border-t border-gray-100 mt-1 pt-1' : ''}>
+                {groups.length > 1 && (
+                  <p className='px-3 pt-1.5 pb-1 font-mono text-[10px] uppercase tracking-wider text-zinc-500'>{g.label}</p>
+                )}
+                {g.links.map((l) => {
+                  const internal = l.url.startsWith('/');
+                  return (
+                    <a
+                      key={l.url}
+                      role='menuitem'
+                      href={l.url}
+                      {...(internal ? {} : { target: '_blank', rel: 'noopener noreferrer' })}
+                      onClick={() => setOpen(false)}
+                      className='flex items-center justify-between gap-2 px-3 py-2 font-mono text-xs text-zinc-800 hover:bg-gray-50 hover:text-black'
+                    >
+                      {l.title}
+                      {!internal && <ExternalLink className='w-3 h-3 text-zinc-500 shrink-0' />}
+                    </a>
+                  );
+                })}
+              </div>
+            ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function EnglishCard() {
+  const best = [...english.games].sort((a, b) => b.now - b.before - (a.now - a.before))[0];
+  return (
+    <Card
+      title='English progress'
+      icon={<Languages className='w-4 h-4 text-blue' />}
+      source='english-coach'
+      mock
+      action={
+        <LinkMenu
+          label='Cheat sheets'
+          icon={<BookOpen className='w-3.5 h-3.5' />}
+          groups={[{ label: 'English', links: cheatSheets }]}
+          showCount
+        />
+      }
+      className='lg:col-span-2'
+    >
+      <div className='rounded-sm bg-emerald-50 border border-emerald-200 px-3.5 py-2.5 mb-4 flex items-center gap-2'>
+        <Trophy className='w-4 h-4 text-emerald-700 shrink-0' />
+        <p className='font-mono text-xs text-emerald-900'>
+          <span className='font-semibold'>{best.label}</span> went from {best.before}% to {best.now}% correct.
+          Biggest jump so far.
+        </p>
+      </div>
+
+      <div className='grid grid-cols-3 gap-3 mb-5'>
+        {[
+          { n: english.totalAnswers, l: 'answers' },
+          { n: english.daysPracticed, l: 'days practiced' },
+          { n: `${english.mistakesRetired}/${english.mistakesActive + english.mistakesRetired}`, l: 'real mistakes retired' },
+        ].map((s) => (
+          <div key={s.l} className='rounded-sm bg-gray-50 border border-gray-100 p-3'>
+            <p className='font-mono text-xl font-bold text-zinc-950'>{s.n}</p>
+            <p className='font-mono text-[10px] text-zinc-500'>{s.l}</p>
+          </div>
+        ))}
+      </div>
+
+      <ul className='space-y-3'>
+        {english.games.map((g) => {
+          const delta = g.now - g.before;
+          const sheet = cheatSheets.find((s) => s.gameId === g.id);
+          return (
+            <li key={g.id}>
+              <div className='flex items-center justify-between font-mono text-xs mb-1'>
+                <span className='text-zinc-900 font-semibold flex items-center gap-1.5'>
+                  {g.label}
+                  {sheet && (
+                    <a
+                      href={sheet.url}
+                      target='_blank'
+                      rel='noopener noreferrer'
+                      title={`Open cheat sheet: ${sheet.title}`}
+                      aria-label={`Open cheat sheet: ${sheet.title}`}
+                      className='text-zinc-500 hover:text-blue transition-colors'
+                    >
+                      <BookOpen className='w-3.5 h-3.5' />
+                    </a>
+                  )}
+                </span>
+                <span className='text-zinc-500'>
+                  {g.now}%{' '}
+                  <span className={delta > 0 ? 'text-emerald-700' : delta < 0 ? 'text-zinc-500' : 'text-zinc-500'}>
+                    ({delta > 0 ? '+' : ''}
+                    {delta})
+                  </span>
+                </span>
+              </div>
+              <div className='relative h-2 rounded-full bg-gray-100 overflow-hidden'>
+                <div className='absolute inset-y-0 left-0 bg-gray-300' style={{ width: `${g.before}%` }} />
+                <div className='absolute inset-y-0 left-0 bg-blue/80' style={{ width: `${g.now}%` }} />
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+      <p className='font-mono text-[10px] text-zinc-500 mt-3'>Grey: first half of your answers · Blue: recent half</p>
+    </Card>
+  );
+}
+
+function AddTask({ onAdd }: { onAdd: (text: string) => void }) {
+  const [editing, setEditing] = useState(false);
+  const [text, setText] = useState('');
+  if (!editing) {
+    return (
+      <button
+        onClick={() => setEditing(true)}
+        className='w-full text-left px-2 py-1.5 rounded-sm font-mono text-[11px] text-zinc-500 hover:text-black hover:bg-white transition-colors cursor-pointer flex items-center gap-1'
+      >
+        <Plus className='w-3 h-3' /> Add
+      </button>
+    );
+  }
+  const submit = () => {
+    if (text.trim()) onAdd(text.trim());
+    setText('');
+    setEditing(false);
+  };
+  return (
+    <input
+      autoFocus
+      value={text}
+      onChange={(e) => setText(e.target.value)}
+      onBlur={submit}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') submit();
+        if (e.key === 'Escape') {
+          setText('');
+          setEditing(false);
+        }
+      }}
+      placeholder='New task...'
+      className='w-full px-2 py-1.5 rounded-sm bg-white border border-black font-mono text-[11px] text-zinc-900 focus:outline-none'
+    />
+  );
+}
+
+function FocusSection({ initial, today }: { initial: BoardTask[]; today: TodayInfo }) {
+  const persist = usePersist();
+  const [tasks, setTasks] = useState<BoardTask[]>(initial);
+  const [dragId, setDragId] = useState<string | null>(null);
+  const [overLane, setOverLane] = useState<Lane | null>(null);
+
+  const move = (id: string, lane: Lane) => {
+    const task = tasks.find((t) => t.id === id);
+    if (!task || task.lane === lane) return;
+    // Moved tasks go to the bottom of their new lane, same as the saved order.
+    setTasks((prev) => [...prev.filter((t) => t.id !== id), { ...task, lane }]);
+    persist(() => moveTaskAction(id, lane));
+  };
+  const setDone = (id: string, done: boolean) => {
+    setTasks((prev) =>
+      prev.map((t) =>
+        t.id === id ? { ...t, doneOn: done ? shortDay(today.date) : undefined, lane: done ? t.lane : 'today' } : t
+      )
+    );
+    persist(() => setTaskDoneAction(id, done));
+  };
+  const add = (lane: Lane, text: string) => {
+    const id = newId();
+    setTasks((prev) => [...prev, { id, text, lane }]);
+    persist(() => addTaskAction(id, text, lane));
+  };
+  const remove = (id: string) => {
+    setTasks((prev) => prev.filter((t) => t.id !== id));
+    persist(() => deleteTaskAction(id));
+  };
+
+  const open = tasks.filter((t) => !t.doneOn);
+  const done = tasks.filter((t) => t.doneOn);
+
+  return (
+    <>
+      <Card
+        title={`Focus board · Week ${today.isoWeek}`}
+        icon={<Target className='w-4 h-4 text-brand' />}
+        source='private db'
+        className='lg:col-span-2'
+      >
+        <div className='grid grid-cols-1 sm:grid-cols-3 gap-3 flex-1'>
+          {LANES.map((lane) => {
+            const items = open.filter((t) => t.lane === lane.id);
+            const over = lane.id === 'today' && items.length > TODAY_LIMIT;
+            return (
+              <div
+                key={lane.id}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setOverLane(lane.id);
+                }}
+                onDragLeave={() => setOverLane((l) => (l === lane.id ? null : l))}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  const id = e.dataTransfer.getData('text/plain') || dragId;
+                  if (id) move(id, lane.id);
+                  setDragId(null);
+                  setOverLane(null);
+                }}
+                className={`rounded-sm border p-2 flex flex-col gap-1.5 min-h-40 transition-colors ${
+                  overLane === lane.id ? 'border-black bg-gray-100' : 'border-gray-100 bg-gray-50'
+                }`}
+              >
+                <div className='flex items-center justify-between px-1 pt-0.5 pb-1'>
+                  <span className='font-mono text-[11px] font-semibold text-zinc-700 uppercase tracking-wider'>
+                    {lane.label}
+                  </span>
+                  <span className={`font-mono text-[10px] ${over ? 'text-amber-600 font-semibold' : 'text-zinc-500'}`}>
+                    {lane.id === 'today' ? `${items.length}/${TODAY_LIMIT}` : items.length}
+                  </span>
+                </div>
+                {items.map((t) => (
+                  <div
+                    key={t.id}
+                    draggable
+                    onDragStart={(e) => {
+                      e.dataTransfer.setData('text/plain', t.id);
+                      e.dataTransfer.effectAllowed = 'move';
+                      setDragId(t.id);
+                    }}
+                    onDragEnd={() => {
+                      setDragId(null);
+                      setOverLane(null);
+                    }}
+                    className={`group bg-white border border-gray-200 rounded-sm px-2 py-2 flex items-start gap-2 cursor-grab active:cursor-grabbing shadow-2xs hover:border-zinc-400 ${
+                      dragId === t.id ? 'opacity-40' : ''
+                    }`}
+                  >
+                    <input
+                      type='checkbox'
+                      checked={false}
+                      onChange={() => setDone(t.id, true)}
+                      aria-label={`Mark "${t.text}" done`}
+                      className='mt-0.5 accent-black cursor-pointer shrink-0'
+                    />
+                    <span className='font-mono text-[11px] text-zinc-900 leading-snug flex-1'>{t.text}</span>
+                    <span className='flex items-center gap-1.5 shrink-0 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 transition-opacity'>
+                      {/* Touch fallback: drag and drop does not work on phones */}
+                      <label className='relative text-zinc-300 hover:text-black'>
+                        <ArrowRightLeft className='w-3 h-3 mt-0.5' />
+                        <select
+                          value={t.lane}
+                          onChange={(e) => move(t.id, e.target.value as Lane)}
+                          aria-label={`Move "${t.text}"`}
+                          className='absolute inset-0 opacity-0 cursor-pointer'
+                        >
+                          {LANES.map((l) => (
+                            <option key={l.id} value={l.id}>
+                              {l.label}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <button
+                        onClick={() => remove(t.id)}
+                        aria-label={`Delete "${t.text}"`}
+                        title='Delete'
+                        className='text-zinc-300 hover:text-brand cursor-pointer'
+                      >
+                        <X className='w-3 h-3 mt-0.5' />
+                      </button>
+                    </span>
+                  </div>
+                ))}
+                <AddTask onAdd={(text) => add(lane.id, text)} />
+              </div>
+            );
+          })}
+        </div>
+      </Card>
+      <DoneCard done={done} onUndo={(id) => setDone(id, false)} />
+    </>
+  );
+}
+
+function DoneCard({ done, onUndo }: { done: BoardTask[]; onUndo: (id: string) => void }) {
+  return (
+    <Card title='Done this week' icon={<Trophy className='w-4 h-4 text-emerald-700' />} source={`${done.length} wins`}>
+      {done.length === 0 ? (
+        <p className='font-mono text-[11px] text-zinc-500'>Check a task on the board and it lands here.</p>
+      ) : (
+        <ul className='space-y-1.5'>
+          {done.map((t) => (
+            <li key={t.id} className='flex items-start gap-2'>
+              <button
+                onClick={() => onUndo(t.id)}
+                title='Undo: back to Today'
+                className='mt-0.5 w-4 h-4 shrink-0 rounded-sm bg-emerald-600 text-white flex items-center justify-center hover:bg-zinc-400 cursor-pointer'
+              >
+                <Check className='w-3 h-3' />
+              </button>
+              <span className='font-mono text-[11px] text-zinc-800 leading-snug flex-1'>{t.text}</span>
+              <span className='font-mono text-[10px] text-zinc-500 shrink-0'>{t.doneOn}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className='mt-auto pt-4 border-t border-gray-100'>
+        <p className='font-mono text-[11px] font-semibold text-zinc-700 mb-1.5'>
+          Friday review <span className='text-zinc-500 font-normal'>· due {weeklyFocus.fridayReview.due}</span>
+        </p>
+        <ul className='space-y-1'>
+          {weeklyFocus.fridayReview.questions.map((q) => (
+            <li key={q} className='font-mono text-[11px] text-zinc-500'>
+              · {q}
+            </li>
+          ))}
+        </ul>
+      </div>
+    </Card>
+  );
+}
+
+const inputClass =
+  'w-full px-2 py-1.5 rounded-sm bg-white border border-gray-300 font-mono text-xs text-zinc-900 focus:outline-none focus:border-black';
+
+function DeadlineForm({
+  item,
+  onSave,
+  onCancel,
+  onDelete,
+}: {
+  item: DeadlineItem;
+  onSave: (item: DeadlineItem) => void;
+  onCancel: () => void;
+  onDelete?: () => void;
+}) {
+  const [draft, setDraft] = useState(item);
+  const valid = draft.label.trim() && /^\d{4}-\d{2}-\d{2}$/.test(draft.dueDate);
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (valid) onSave({ ...draft, label: draft.label.trim(), detail: draft.detail.trim() });
+      }}
+      onKeyDown={(e) => e.key === 'Escape' && onCancel()}
+      className='p-3 rounded-sm bg-gray-50 border border-black space-y-2'
+    >
+      <input
+        autoFocus
+        value={draft.label}
+        onChange={(e) => setDraft({ ...draft, label: e.target.value })}
+        placeholder='What (e.g. Passport)'
+        maxLength={80}
+        aria-label='Deadline name'
+        className={inputClass}
+      />
+      <input
+        value={draft.detail}
+        onChange={(e) => setDraft({ ...draft, detail: e.target.value })}
+        placeholder='Detail (optional)'
+        maxLength={120}
+        aria-label='Detail'
+        className={inputClass}
+      />
+      <div className='flex gap-2'>
+        <input
+          type='date'
+          value={draft.dueDate}
+          onChange={(e) => setDraft({ ...draft, dueDate: e.target.value })}
+          aria-label='Due date'
+          className={inputClass}
+        />
+        <select
+          value={draft.repeatYears ?? ''}
+          onChange={(e) => setDraft({ ...draft, repeatYears: e.target.value ? Number(e.target.value) : null })}
+          aria-label='Repeats'
+          className={inputClass}
+        >
+          <option value=''>One time</option>
+          {[1, 2, 3, 4, 5, 10].map((n) => (
+            <option key={n} value={n}>
+              Every {n === 1 ? 'year' : `${n} years`}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div className='flex items-center gap-2 pt-1'>
+        <button
+          type='submit'
+          disabled={!valid}
+          className='rounded-full bg-black hover:bg-brand disabled:opacity-40 px-3 py-1 text-white text-[11px] font-mono font-semibold cursor-pointer'
+        >
+          Save
+        </button>
+        <button type='button' onClick={onCancel} className='px-2 py-1 text-[11px] font-mono text-zinc-600 hover:text-black cursor-pointer'>
+          Cancel
+        </button>
+        {onDelete && (
+          <button
+            type='button'
+            onClick={onDelete}
+            className='ml-auto flex items-center gap-1 px-2 py-1 text-[11px] font-mono text-zinc-500 hover:text-brand cursor-pointer'
+          >
+            <Trash2 className='w-3 h-3' /> Delete
+          </button>
+        )}
+      </div>
+    </form>
+  );
+}
+
+function DeadlinesCard({ initial, today }: { initial: DeadlineItem[]; today: string }) {
+  const persist = usePersist();
+  const [items, setItems] = useState(initial);
+  const [editing, setEditing] = useState<string | null>(null); // id, or 'new'
+
+  const sorted = [...items].sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+
+  const save = (item: DeadlineItem) => {
+    setItems((prev) => (prev.some((d) => d.id === item.id) ? prev.map((d) => (d.id === item.id ? item : d)) : [...prev, item]));
+    setEditing(null);
+    persist(() => saveDeadlineAction(item));
+  };
+  const remove = (id: string) => {
+    if (!window.confirm('Delete this deadline?')) return;
+    setItems((prev) => prev.filter((d) => d.id !== id));
+    setEditing(null);
+    persist(() => deleteDeadlineAction(id));
+  };
+  const renew = (id: string) =>
+    persist(
+      () => renewDeadlineAction(id),
+      (next) => setItems((prev) => prev.map((d) => (d.id === id ? { ...d, dueDate: next } : d)))
+    );
+
+  return (
+    <Card
+      title='Life admin'
+      icon={<CalendarDays className='w-4 h-4 text-zinc-500' />}
+      source='private db'
+      action={
+        editing !== 'new' && (
+          <button
+            onClick={() => setEditing('new')}
+            className='flex items-center gap-1 px-2.5 py-1 rounded-full border border-gray-200 hover:border-black bg-white text-[11px] font-mono text-zinc-700 hover:text-black cursor-pointer'
+          >
+            <Plus className='w-3 h-3' /> Add
+          </button>
+        )
+      }
+    >
+      <ul className='space-y-2'>
+        {editing === 'new' && (
+          <li>
+            <DeadlineForm
+              item={{ id: newId(), label: '', detail: '', dueDate: '', repeatYears: null }}
+              onSave={save}
+              onCancel={() => setEditing(null)}
+            />
+          </li>
+        )}
+        {sorted.length === 0 && editing !== 'new' && (
+          <li className='font-mono text-[11px] text-zinc-500'>Nothing yet. Add renewals, filings and appointments here.</li>
+        )}
+        {sorted.map((d) => {
+          if (editing === d.id) {
+            return (
+              <li key={d.id}>
+                <DeadlineForm item={d} onSave={save} onCancel={() => setEditing(null)} onDelete={() => remove(d.id)} />
+              </li>
+            );
+          }
+          const left = daysBetween(today, d.dueDate);
+          return (
+            <li key={d.id} className='group flex items-center justify-between gap-3 p-3 rounded-sm bg-gray-50 border border-gray-100'>
+              <button
+                onClick={() => setEditing(d.id)}
+                title='Edit'
+                className='min-w-0 text-left cursor-pointer flex-1'
+              >
+                <p className='font-mono text-xs font-semibold text-zinc-900 truncate group-hover:underline'>{d.label}</p>
+                <p className='font-mono text-[11px] text-zinc-500 truncate'>
+                  {d.detail ? `${d.detail} · ` : ''}
+                  {formatDate(d.dueDate)}
+                  {d.repeatYears ? ` · every ${d.repeatYears === 1 ? 'year' : `${d.repeatYears} years`}` : ''}
+                </p>
+              </button>
+              {d.repeatYears && left <= 180 && (
+                <button
+                  onClick={() => renew(d.id)}
+                  title={`Renewed: move to ${formatDate(addYears(d.dueDate, d.repeatYears))}`}
+                  aria-label={`Mark ${d.label} renewed`}
+                  className='shrink-0 text-zinc-400 hover:text-emerald-700 cursor-pointer'
+                >
+                  <RefreshCw className='w-3.5 h-3.5' />
+                </button>
+              )}
+              <span className={`shrink-0 font-mono text-[11px] font-semibold px-2.5 py-0.5 rounded-full border ${daysLeftStyle(left)}`}>
+                {left < 0 ? `${-left}d overdue` : left === 0 ? 'today' : `${left}d left`}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    </Card>
+  );
+}
+
+function SpendingCard() {
+  const pct = Math.round((spending.spent / spending.budget) * 100);
+  const left = spending.budget - spending.spent;
+  const over = left < 0;
+  return (
+    <Card title='Spending' icon={<Receipt className='w-4 h-4 text-blue' />} source='monkey business' mock>
+      <p className='font-mono text-xs text-zinc-500'>{spending.month}</p>
+      <p className='font-mono text-3xl font-bold text-zinc-950 tracking-tight mt-1'>
+        ${spending.spent.toLocaleString('en-CA')}
+        <span className='text-sm text-zinc-500 font-medium ml-1'>/ ${spending.budget.toLocaleString('en-CA')}</span>
+      </p>
+      <div className='h-1.5 rounded-full bg-gray-100 overflow-hidden mt-3'>
+        <div className={`h-full ${over ? 'bg-brand' : 'bg-blue'}`} style={{ width: `${Math.min(100, pct)}%` }} />
+      </div>
+      <p className={`font-mono text-[11px] mt-1.5 ${over ? 'text-brand' : 'text-zinc-500'}`}>
+        {over
+          ? `$${Math.abs(left).toLocaleString('en-CA')} over budget`
+          : `$${left.toLocaleString('en-CA')} left · ${spending.daysLeft} days to go`}
+      </p>
+      <ul className='mt-auto pt-3 space-y-1'>
+        {spending.top.map((t) => (
+          <li key={t.category} className='flex justify-between font-mono text-[11px]'>
+            <span className='text-zinc-600'>{t.category}</span>
+            <span className='text-zinc-900 font-semibold'>${t.amount}</span>
+          </li>
+        ))}
+      </ul>
+    </Card>
+  );
+}
+
+function ScratchpadCard({ initial, live }: { initial: string; live: boolean }) {
+  const persist = usePersist();
+  const [text, setText] = useState(initial);
+  const [status, setStatus] = useState<'saved' | 'typing' | 'saving'>('saved');
+  const [copied, setCopied] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const latest = useRef(initial);
+
+  const flush = useCallback(() => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
+    const value = latest.current;
+    setStatus('saving');
+    persist(() => saveScratchpad(value), () => latest.current === value && setStatus('saved'));
+    if (!live) setStatus('saved');
+  }, [persist, live]);
+
+  // Save after a short pause in typing, and when leaving the page.
+  const onChange = (value: string) => {
+    setText(value);
+    latest.current = value;
+    setStatus('typing');
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(flush, 800);
+  };
+  useEffect(() => {
+    const onHide = () => timer.current && flush();
+    window.addEventListener('pagehide', onHide);
+    return () => window.removeEventListener('pagehide', onHide);
+  }, [flush]);
+
+  return (
+    <Card
+      title='Scratchpad'
+      icon={<StickyNote className='w-4 h-4 text-zinc-500' />}
+      source={!live ? 'not saved (mock)' : status === 'saved' ? 'saved' : 'saving...'}
+    >
+      <textarea
+        value={text}
+        onChange={(e) => onChange(e.target.value)}
+        onBlur={() => timer.current && flush()}
+        placeholder='Quick notes, synced between phone and laptop...'
+        rows={5}
+        maxLength={20000}
+        className='w-full flex-1 p-3 rounded-sm bg-gray-50 border border-gray-200 text-xs font-mono text-zinc-900 focus:bg-white focus:outline-none focus:border-black resize-y placeholder:text-zinc-400'
+      />
+      <div className='flex justify-end mt-2'>
+        <button
+          onClick={() => {
+            navigator.clipboard.writeText(text);
+            setCopied(true);
+            setTimeout(() => setCopied(false), 1500);
+          }}
+          className='flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-gray-200 hover:border-black text-xs font-mono text-zinc-700 cursor-pointer'
+        >
+          {copied ? <Check className='w-3.5 h-3.5 text-emerald-600' /> : <Copy className='w-3.5 h-3.5' />}
+          {copied ? 'Copied' : 'Copy'}
+        </button>
+      </div>
+    </Card>
+  );
+}
+
+const WEATHER_ICONS = {
+  clear: Sun,
+  partly: CloudSun,
+  cloudy: Cloud,
+  rain: CloudRain,
+  snow: CloudSnow,
+  storm: CloudLightning,
+  fog: CloudFog,
+};
+
+function WeatherStrip({ weather }: { weather: WeatherNow | null }) {
+  if (!weather) return null;
+  const Icon = WEATHER_ICONS[weather.condition];
+  return (
+    <div className='flex items-center gap-4 font-mono text-zinc-600' aria-label='Current weather in Ottawa'>
+      <span className='flex items-center gap-2' title={`Ottawa · ${weather.summary}`}>
+        <Icon className='w-6 h-6 text-zinc-800' strokeWidth={1.5} />
+        <span className='text-2xl font-bold text-zinc-950 tracking-tight'>{weather.tempC}°</span>
+      </span>
+      <span className='h-6 w-px bg-gray-200' />
+      <span className='text-[11px] leading-tight'>
+        <span className='block text-zinc-500 uppercase tracking-wider text-[10px]'>Feels like</span>
+        <span className='text-zinc-900 font-semibold'>{weather.feelsLikeC}°</span>
+      </span>
+      <span className='text-[11px] leading-tight'>
+        <span className='block text-zinc-500 uppercase tracking-wider text-[10px]'>Wind</span>
+        <span className='text-zinc-900 font-semibold flex items-center gap-1'>
+          <Wind className='w-3 h-3' />
+          {weather.windKmh} km/h {weather.windDir}
+        </span>
+      </span>
+    </div>
+  );
+}
+
+function TrafficCard({ data }: { data: PortfolioTraffic | null }) {
+  const title = 'Portfolio traffic';
+  const icon = <Globe className='w-4 h-4 text-blue' />;
+
+  if (!data) {
+    return (
+      <Card title={title} icon={icon} source='google analytics' className='lg:col-span-2'>
+        <div className='flex-1 rounded-sm border border-dashed border-gray-200 bg-gray-50 p-6 flex flex-col items-center justify-center text-center gap-1.5'>
+          <p className='font-mono text-xs font-semibold text-zinc-700'>Not connected yet</p>
+          <p className='font-mono text-[11px] text-zinc-500 max-w-sm'>
+            Add GA_SERVICE_ACCOUNT_B64 to the environment variables and reload. Data refreshes every hour.
+          </p>
+        </div>
+      </Card>
+    );
+  }
+
+  const delta = data.visitorsPrev7d ? Math.round(((data.visitors7d - data.visitorsPrev7d) / data.visitorsPrev7d) * 100) : null;
+  const up = delta === null || delta >= 0;
+  const maxViews = Math.max(1, ...data.topPages.map((p) => p.views));
+
+  return (
+    <Card title={title} icon={icon} source='google analytics · 7 days' className='lg:col-span-2'>
+      <div className='grid grid-cols-1 sm:grid-cols-3 gap-5'>
+        {/* Visitors */}
+        <div>
+          <p className='font-mono text-[10px] uppercase tracking-wider text-zinc-500'>Visitors</p>
+          <p className='font-mono text-3xl font-bold text-zinc-950 tracking-tight'>{data.visitors7d.toLocaleString('en-CA')}</p>
+          {delta !== null ? (
+            <p className={`font-mono text-[11px] flex items-center gap-1 ${up ? 'text-emerald-700' : 'text-brand'}`}>
+              {up ? <TrendingUp className='w-3.5 h-3.5' /> : <TrendingDown className='w-3.5 h-3.5' />}
+              {up ? '+' : ''}
+              {delta}% vs previous 7 days
+            </p>
+          ) : (
+            <p className='font-mono text-[11px] text-zinc-500'>No data yet for the previous 7 days</p>
+          )}
+          {data.daily.length > 1 && <Sparkline values={data.daily} className='w-full h-10 mt-2 text-blue' />}
+          <p className='font-mono text-[10px] text-zinc-500'>Last 30 days</p>
+          <div className='mt-3 rounded-sm bg-blue-50 border border-blue-100 px-2.5 py-1.5'>
+            <p className='font-mono text-[11px] text-zinc-800'>
+              <span className='font-bold'>{data.linkedinSessions7d}</span> visits from LinkedIn
+            </p>
+          </div>
+        </div>
+
+        {/* Top pages */}
+        <div>
+          <p className='font-mono text-[10px] uppercase tracking-wider text-zinc-500 mb-2'>Top pages</p>
+          {data.topPages.length === 0 ? (
+            <p className='font-mono text-[11px] text-zinc-500'>No views yet</p>
+          ) : (
+            <ul className='space-y-2'>
+              {data.topPages.map((p) => (
+                <li key={p.path}>
+                  <div className='flex justify-between gap-2 font-mono text-[11px]'>
+                    <span className='text-zinc-800 truncate'>{p.path}</span>
+                    <span className='text-zinc-500 shrink-0'>{p.views}</span>
+                  </div>
+                  <div className='h-1 rounded-full bg-gray-100 mt-1 overflow-hidden'>
+                    <div className='h-full bg-blue/70' style={{ width: `${(p.views / maxViews) * 100}%` }} />
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+
+        {/* Sources + countries */}
+        <div className='space-y-4'>
+          <div>
+            <p className='font-mono text-[10px] uppercase tracking-wider text-zinc-500 mb-2'>Sources</p>
+            <ul className='space-y-1'>
+              {data.topSources.map((s) => (
+                <li key={s.source} className='flex justify-between gap-2 font-mono text-[11px]'>
+                  <span className={`truncate ${/linkedin|lnkd/i.test(s.source) ? 'text-blue font-semibold' : 'text-zinc-800'}`}>
+                    {s.source}
+                  </span>
+                  <span className='text-zinc-500 shrink-0'>{s.sessions}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+          <div>
+            <p className='font-mono text-[10px] uppercase tracking-wider text-zinc-500 mb-2'>Countries</p>
+            <ul className='space-y-1'>
+              {data.topCountries.map((c) => (
+                <li key={c.country} className='flex justify-between gap-2 font-mono text-[11px]'>
+                  <span className='text-zinc-800 truncate'>{c.country}</span>
+                  <span className='text-zinc-500 shrink-0'>{c.users}</span>
+                </li>
+              ))}
+            </ul>
           </div>
         </div>
       </div>
+    </Card>
+  );
+}
 
-      {/* Main Dashboard Workspace */}
-      <main className='flex-1 bg-gray-50/50 py-10 sm:py-14'>
-        <div className='container mx-auto px-4 sm:px-6 max-w-5xl'>
-          {/* Navigation Tabs */}
-          <div className='flex flex-wrap items-center gap-2 sm:gap-3 mb-8'>
-            <button
-              onClick={() => setActiveTab('mori')}
-              className={`flex items-center gap-2 px-4 py-2.5 rounded-full text-xs sm:text-sm font-mono transition-all cursor-pointer ${
-                activeTab === 'mori'
-                  ? 'bg-black text-white shadow-xs font-semibold'
-                  : 'bg-white hover:bg-gray-100 text-zinc-700 border border-gray-200 font-medium'
-              }`}
-            >
-              <Mail className={`w-4 h-4 ${activeTab === 'mori' ? 'text-brand' : 'text-zinc-500'}`} />
-              <span>Monkey Mori & Resend</span>
-            </button>
+// ---------- Page ----------
 
-            <button
-              onClick={() => setActiveTab('uptime')}
-              className={`flex items-center gap-2 px-4 py-2.5 rounded-full text-xs sm:text-sm font-mono transition-all cursor-pointer ${
-                activeTab === 'uptime'
-                  ? 'bg-black text-white shadow-xs font-semibold'
-                  : 'bg-white hover:bg-gray-100 text-zinc-700 border border-gray-200 font-medium'
-              }`}
-            >
-              <Server className={`w-4 h-4 ${activeTab === 'uptime' ? 'text-blue' : 'text-zinc-500'}`} />
-              <span>Application Ecosystem</span>
-            </button>
+export function DashboardClient({
+  userName,
+  userEmail,
+  traffic,
+  data,
+}: {
+  userName?: string | null;
+  userEmail: string;
+  traffic: PortfolioTraffic | null;
+  data: DashboardData;
+}) {
+  const firstName = userName?.split(' ')[0] ?? 'Francis';
+  const [saveError, setSaveError] = useState(false);
 
-            <button
-              onClick={() => setActiveTab('currency')}
-              className={`flex items-center gap-2 px-4 py-2.5 rounded-full text-xs sm:text-sm font-mono transition-all cursor-pointer ${
-                activeTab === 'currency'
-                  ? 'bg-black text-white shadow-xs font-semibold'
-                  : 'bg-white hover:bg-gray-100 text-zinc-700 border border-gray-200 font-medium'
-              }`}
-            >
-              <DollarSign className={`w-4 h-4 ${activeTab === 'currency' ? 'text-yellow' : 'text-zinc-500'}`} />
-              <span>Expat & Currency</span>
-            </button>
+  const persist = useCallback<Persist>(
+    (fn, onDone) => {
+      if (!data.live) return;
+      fn()
+        .then((result) => onDone?.(result))
+        .catch((err) => {
+          console.error('[dashboard] save failed', err);
+          setSaveError(true);
+        });
+    },
+    [data.live]
+  );
 
+  return (
+    <PersistContext.Provider value={persist}>
+      <div className='min-h-screen bg-gray-50 text-zinc-900 flex flex-col font-sans'>
+        <header className='sticky top-0 z-40 border-b border-gray-100 bg-white/90 backdrop-blur-md px-4 sm:px-8 py-3.5 flex items-center justify-between gap-3'>
+          <div className='flex items-center gap-4'>
+            <Link href='/' className='flex items-center'>
+              <Image src='/images/logo-fkodama.png' alt='fkodama' width={120} height={44} priority className='h-7 w-auto' />
+            </Link>
+          </div>
+          <div className='flex items-center gap-2 sm:gap-3'>
+            <LinkMenu label='Links' icon={<Link2 className='w-3.5 h-3.5' />} groups={linkGroups} />
             <button
-              onClick={() => setActiveTab('notes')}
-              className={`flex items-center gap-2 px-4 py-2.5 rounded-full text-xs sm:text-sm font-mono transition-all cursor-pointer ${
-                activeTab === 'notes'
-                  ? 'bg-black text-white shadow-xs font-semibold'
-                  : 'bg-white hover:bg-gray-100 text-zinc-700 border border-gray-200 font-medium'
-              }`}
+              onClick={() => signOut({ callbackUrl: '/' })}
+              title={`Signed in as ${userEmail}`}
+              className='flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-gray-200 hover:border-black bg-white text-[11px] font-mono text-zinc-700 hover:text-black transition-colors cursor-pointer'
             >
-              <FileText className='w-4 h-4 text-zinc-500' />
-              <span>Quick Scratchpad</span>
+              <LogOut className='w-3.5 h-3.5' />
+              <span className='hidden sm:inline'>Sign out</span>
             </button>
           </div>
+        </header>
 
-          {/* TAB 1: MONKEY MORI & RESEND EMAIL */}
-          {activeTab === 'mori' && (
-            <div className='space-y-6'>
-              {/* Emergency Protocol Card */}
-              <div className='border-2 border-brand/20 bg-white rounded-sm p-6 sm:p-8 flex flex-col md:flex-row items-start md:items-center justify-between gap-6 relative shadow-xs'>
-                <div>
-                  <div className='inline-flex items-center gap-1.5 text-xs font-mono uppercase tracking-wider text-brand font-semibold mb-2'>
-                    <Activity className='w-3.5 h-3.5' />
-                    <span>Dead Man&apos;s Switch Engine</span>
-                  </div>
-                  <h2 className='text-2xl font-bold font-mono text-zinc-950'>
-                    Monkey Mori Emergency Protocol
-                  </h2>
-                  <p className='text-xs sm:text-sm text-zinc-600 font-mono mt-1'>
-                    Status: <span className='text-emerald-700 font-semibold'>ACTIVE</span> · Last confirmed:{' '}
-                    <span className='text-zinc-900 font-semibold'>{lastCheckIn}</span>
-                  </p>
-                </div>
+        {!data.live && (
+          <div className='bg-yellow/15 border-b border-yellow/40 px-4 py-2 text-center font-mono text-xs text-zinc-800'>
+            No database connected (DATABASE_URL). Showing sample data; changes are not saved.
+          </div>
+        )}
+        {saveError && (
+          <div role='alert' className='bg-red-50 border-b border-red-200 px-4 py-2 text-center font-mono text-xs text-brand'>
+            A change was not saved. Reload the page to see what is stored.
+          </div>
+        )}
 
-                <div className='flex items-center gap-3 shrink-0'>
-                  <button
-                    onClick={handleCheckIn}
-                    disabled={isCheckingIn}
-                    className='rounded-full flex gap-2 font-mono whitespace-nowrap items-center bg-black hover:bg-brand py-3 px-6 text-white transition-colors duration-200 text-xs sm:text-sm font-semibold cursor-pointer shadow-sm disabled:opacity-50'
-                  >
-                    {isCheckingIn ? (
-                      <RefreshCw className='w-4 h-4 animate-spin' />
-                    ) : checkInSuccess ? (
-                      <Check className='w-4 h-4 text-emerald-400' />
-                    ) : (
-                      <Shield className='w-4 h-4' />
-                    )}
-                    <span>{checkInSuccess ? 'Check-In Confirmed!' : 'Check In Now'}</span>
-                  </button>
-                </div>
+        <main className='flex-1 py-8 sm:py-12'>
+          <div className='container mx-auto px-4 sm:px-6 max-w-6xl'>
+            <div className='mb-8 flex flex-wrap items-end justify-between gap-x-6 gap-y-3'>
+              <div>
+                <p className='font-mono text-xs text-zinc-600 uppercase tracking-wider'>{data.today.label}</p>
+                <h1 className='text-3xl sm:text-4xl font-bold tracking-tight text-black mt-1'>
+                  {data.today.greeting}, {firstName}.
+                </h1>
               </div>
-
-              {/* Email Deliverability Grid */}
-              <div className='grid grid-cols-1 md:grid-cols-2 gap-6'>
-                {/* DNS & Domain Health */}
-                <div className='border border-gray-200 rounded-sm bg-white p-6 shadow-xs flex flex-col justify-between'>
-                  <div>
-                    <div className='flex items-center justify-between mb-3'>
-                      <h3 className='font-mono text-sm font-bold text-zinc-900 flex items-center gap-2'>
-                        <Globe className='w-4 h-4 text-zinc-500' />
-                        Domain Email Health
-                      </h3>
-                      <span className='text-[11px] font-mono px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-medium'>
-                        Resend Verified
-                      </span>
-                    </div>
-
-                    <p className='text-xs text-zinc-500 font-mono mb-5'>
-                      DNS records configured for transaction emails on franciskodama.com.br.
-                    </p>
-
-                    <div className='space-y-3 font-mono text-xs'>
-                      <div className='flex items-center justify-between p-3.5 rounded-sm bg-gray-50 border border-gray-100'>
-                        <div>
-                          <span className='text-zinc-500 block text-[11px]'>SPF Record:</span>
-                          <span className='text-zinc-900 font-medium text-[11px]'>v=spf1 include:amazonses.com ~all</span>
-                        </div>
-                        <CheckCircle2 className='w-4 h-4 text-emerald-600 shrink-0 ml-2' />
-                      </div>
-
-                      <div className='flex items-center justify-between p-3.5 rounded-sm bg-gray-50 border border-gray-100'>
-                        <div>
-                          <span className='text-zinc-500 block text-[11px]'>DKIM Key:</span>
-                          <span className='text-zinc-900 font-medium text-[11px]'>resend._domainkey.franciskodama.com.br</span>
-                        </div>
-                        <CheckCircle2 className='w-4 h-4 text-emerald-600 shrink-0 ml-2' />
-                      </div>
-
-                      <div className='flex items-center justify-between p-3.5 rounded-sm bg-gray-50 border border-gray-100'>
-                        <div>
-                          <span className='text-zinc-500 block text-[11px]'>DMARC Policy:</span>
-                          <span className='text-zinc-900 font-medium text-[11px]'>v=DMARC1; p=none;</span>
-                        </div>
-                        <CheckCircle2 className='w-4 h-4 text-emerald-600 shrink-0 ml-2' />
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Email Dispatch Sandbox */}
-                <div className='border border-gray-200 rounded-sm bg-white p-6 shadow-xs flex flex-col justify-between'>
-                  <div>
-                    <h3 className='font-mono text-sm font-bold text-zinc-900 flex items-center gap-2 mb-2'>
-                      <Send className='w-4 h-4 text-zinc-500' />
-                      Monkey Mori Dispatch Sandbox
-                    </h3>
-                    <p className='text-xs text-zinc-500 font-mono mb-5'>
-                      Send a live test alert to inspect layout, responsiveness, and inbox spam score.
-                    </p>
-
-                    <form onSubmit={handleSendTestEmail} className='space-y-4'>
-                      <div>
-                        <label className='block text-[11px] font-mono text-zinc-600 mb-1 font-medium'>
-                          Recipient Email:
-                        </label>
-                        <input
-                          type='email'
-                          required
-                          value={testEmailRecipient}
-                          onChange={(e) => setTestEmailRecipient(e.target.value)}
-                          className='w-full px-3.5 py-2 rounded-sm bg-gray-50 border border-gray-200 text-xs font-mono text-zinc-900 focus:bg-white focus:outline-none focus:border-black focus:ring-1 focus:ring-black'
-                        />
-                      </div>
-
-                      <div>
-                        <label className='block text-[11px] font-mono text-zinc-600 mb-1 font-medium'>
-                          Template Alert Type:
-                        </label>
-                        <select
-                          value={testEmailType}
-                          onChange={(e) => setTestEmailType(e.target.value)}
-                          className='w-full px-3.5 py-2 rounded-sm bg-gray-50 border border-gray-200 text-xs font-mono text-zinc-900 focus:bg-white focus:outline-none focus:border-black focus:ring-1 focus:ring-black'
-                        >
-                          <option value='REMINDER_1'>Stage 1: Friendly Check-in Reminder</option>
-                          <option value='REMINDER_2'>Stage 2: Urgent Countdown Alert</option>
-                          <option value='TRIGGERED'>Stage 3: Protocol Triggered (Household Vault Release)</option>
-                        </select>
-                      </div>
-
-                      <button
-                        type='submit'
-                        disabled={testSending}
-                        className='w-full py-2.5 rounded-full bg-black hover:bg-blue text-white font-mono text-xs font-semibold transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50'
-                      >
-                        {testSending ? (
-                          <RefreshCw className='w-3.5 h-3.5 animate-spin' />
-                        ) : (
-                          <Send className='w-3.5 h-3.5' />
-                        )}
-                        <span>Dispatch Test Alert</span>
-                      </button>
-
-                      {testSentResult && (
-                        <div className='p-3.5 rounded-sm bg-gray-50 border border-gray-200 text-[11px] font-mono text-zinc-800 leading-relaxed'>
-                          {testSentResult}
-                        </div>
-                      )}
-                    </form>
-                  </div>
-                </div>
-              </div>
+              <WeatherStrip weather={data.weather} />
             </div>
-          )}
 
-          {/* TAB 2: UPTIME & APPLICATION ECOSYSTEM */}
-          {activeTab === 'uptime' && (
-            <div className='space-y-6'>
-              <div className='flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-gray-200'>
-                <div>
-                  <h2 className='text-xl font-bold font-mono text-zinc-950'>Application Ecosystem</h2>
-                  <p className='text-xs text-zinc-500 font-mono mt-0.5'>
-                    Live health telemetry and direct access to production deployments.
-                  </p>
-                </div>
-              </div>
-
-              <div className='grid grid-cols-1 md:grid-cols-2 gap-4'>
-                {/* HandyFor.me */}
-                <div className='border border-gray-200 rounded-sm bg-white p-6 shadow-xs hover:border-zinc-400 transition-colors flex flex-col justify-between group'>
-                  <div>
-                    <div className='flex items-center justify-between mb-3'>
-                      <span className='text-xs font-mono font-semibold text-zinc-500 uppercase tracking-wider'>
-                        Productivity Ecosystem
-                      </span>
-                      <span className='flex items-center gap-1.5 text-[11px] font-mono px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-medium'>
-                        <span className='w-1.5 h-1.5 rounded-full bg-emerald-500'></span>
-                        200 OK
-                      </span>
-                    </div>
-                    <h3 className='text-lg font-bold text-zinc-950 font-mono group-hover:text-blue transition-colors'>
-                      HandyFor.me
-                    </h3>
-                    <p className='text-xs text-zinc-600 font-mono mt-1.5 leading-relaxed'>
-                      Centralized productivity hub, daily execution, promises, and stoic modules.
-                    </p>
-                  </div>
-
-                  <div className='pt-5 mt-6 border-t border-gray-100 flex items-center justify-between text-xs font-mono'>
-                    <span className='text-zinc-500'>Latency: ~42ms</span>
-                    <a
-                      href='https://handyfor.me'
-                      target='_blank'
-                      rel='noopener noreferrer'
-                      className='inline-flex items-center gap-1 text-black font-semibold hover:text-blue hover:underline'
-                    >
-                      <span>Launch</span>
-                      <ExternalLink className='w-3 h-3' />
-                    </a>
-                  </div>
-                </div>
-
-                {/* Monkey Business */}
-                <div className='border border-gray-200 rounded-sm bg-white p-6 shadow-xs hover:border-zinc-400 transition-colors flex flex-col justify-between group'>
-                  <div>
-                    <div className='flex items-center justify-between mb-3'>
-                      <span className='text-xs font-mono font-semibold text-zinc-500 uppercase tracking-wider'>
-                        FinTech & Household
-                      </span>
-                      <span className='flex items-center gap-1.5 text-[11px] font-mono px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-medium'>
-                        <span className='w-1.5 h-1.5 rounded-full bg-emerald-500'></span>
-                        200 OK
-                      </span>
-                    </div>
-                    <h3 className='text-lg font-bold text-zinc-950 font-mono group-hover:text-blue transition-colors'>
-                      Monkey Business
-                    </h3>
-                    <p className='text-xs text-zinc-600 font-mono mt-1.5 leading-relaxed'>
-                      Household budget automation, AI receipt import, and multi-currency planner.
-                    </p>
-                  </div>
-
-                  <div className='pt-5 mt-6 border-t border-gray-100 flex items-center justify-between text-xs font-mono'>
-                    <span className='text-zinc-500'>Latency: ~38ms</span>
-                    <a
-                      href='https://monkeybusiness-olive.vercel.app'
-                      target='_blank'
-                      rel='noopener noreferrer'
-                      className='inline-flex items-center gap-1 text-black font-semibold hover:text-blue hover:underline'
-                    >
-                      <span>Launch</span>
-                      <ExternalLink className='w-3 h-3' />
-                    </a>
-                  </div>
-                </div>
-
-                {/* fkodama.com */}
-                <div className='border border-gray-200 rounded-sm bg-white p-6 shadow-xs hover:border-zinc-400 transition-colors flex flex-col justify-between group'>
-                  <div>
-                    <div className='flex items-center justify-between mb-3'>
-                      <span className='text-xs font-mono font-semibold text-zinc-500 uppercase tracking-wider'>
-                        Flagship Portfolio
-                      </span>
-                      <span className='flex items-center gap-1.5 text-[11px] font-mono px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-medium'>
-                        <span className='w-1.5 h-1.5 rounded-full bg-emerald-500'></span>
-                        200 OK
-                      </span>
-                    </div>
-                    <h3 className='text-lg font-bold text-zinc-950 font-mono group-hover:text-blue transition-colors'>
-                      fkodama.com
-                    </h3>
-                    <p className='text-xs text-zinc-600 font-mono mt-1.5 leading-relaxed'>
-                      International product engineer portfolio, Matter.js interactive cards, and case studies.
-                    </p>
-                  </div>
-
-                  <div className='pt-5 mt-6 border-t border-gray-100 flex items-center justify-between text-xs font-mono'>
-                    <span className='text-zinc-500'>Latency: ~31ms</span>
-                    <a
-                      href='https://www.fkodama.com'
-                      target='_blank'
-                      rel='noopener noreferrer'
-                      className='inline-flex items-center gap-1 text-black font-semibold hover:text-blue hover:underline'
-                    >
-                      <span>Launch</span>
-                      <ExternalLink className='w-3 h-3' />
-                    </a>
-                  </div>
-                </div>
-
-                {/* Sanity Studio CMS */}
-                <div className='border border-gray-200 rounded-sm bg-white p-6 shadow-xs hover:border-zinc-400 transition-colors flex flex-col justify-between group'>
-                  <div>
-                    <div className='flex items-center justify-between mb-3'>
-                      <span className='text-xs font-mono font-semibold text-zinc-500 uppercase tracking-wider'>
-                        Headless Content
-                      </span>
-                      <span className='flex items-center gap-1.5 text-[11px] font-mono px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-medium'>
-                        <span className='w-1.5 h-1.5 rounded-full bg-emerald-500'></span>
-                        Ready
-                      </span>
-                    </div>
-                    <h3 className='text-lg font-bold text-zinc-950 font-mono group-hover:text-brand transition-colors'>
-                      Sanity Studio
-                    </h3>
-                    <p className='text-xs text-zinc-600 font-mono mt-1.5 leading-relaxed'>
-                      Embedded studio for franciskodama.com.br blog posts, articles, and author metadata.
-                    </p>
-                  </div>
-
-                  <div className='pt-5 mt-6 border-t border-gray-100 flex items-center justify-between text-xs font-mono'>
-                    <span className='text-zinc-500'>Route: /studio</span>
-                    <Link
-                      href='/studio'
-                      className='inline-flex items-center gap-1 text-black font-semibold hover:text-brand hover:underline'
-                    >
-                      <span>Open Editor</span>
-                      <ExternalLink className='w-3 h-3' />
-                    </Link>
-                  </div>
-                </div>
-              </div>
+            {/* Row 1: at a glance (own grid, 4 across on wide screens) */}
+            <div className='grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 sm:gap-5 mb-4 sm:mb-5'>
+              <MoriCard email={userEmail} />
+              <HabitCard />
+              <NetWorthCard />
+              <SpendingCard />
             </div>
-          )}
 
-          {/* TAB 3: EXPAT & CURRENCY */}
-          {activeTab === 'currency' && (
-            <div className='space-y-6'>
-              {/* Clocks with Canadian and Brazilian Flags */}
-              <div className='grid grid-cols-1 sm:grid-cols-2 gap-4'>
-                <div className='p-6 rounded-sm border border-gray-200 bg-white font-mono shadow-xs'>
-                  <div className='flex items-center justify-between mb-3'>
-                    <span className='text-xs text-zinc-500 uppercase font-semibold tracking-wider'>
-                      Montreal / Toronto (Eastern)
-                    </span>
-                    <div className='w-6 h-6 rounded-full overflow-hidden border border-zinc-200 shadow-2xs'>
-                      <CanadaFlagCircle className='w-full h-full' />
-                    </div>
-                  </div>
-                  <p className='text-3xl sm:text-4xl font-bold text-zinc-950 tracking-tight'>
-                    {timeCanada || 'Loading...'}
-                  </p>
-                  <span className='text-[11px] text-zinc-500 mt-1 block'>Local Time (Canada)</span>
-                </div>
+            <div className='grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5'>
+              {/* Row 2: this week + daily practice */}
+              <CalendarCard todayIndex={data.today.dayIndex} />
+              <PracticeCard initial={data.checkIns} today={data.today.date} />
 
-                <div className='p-6 rounded-sm border border-gray-200 bg-white font-mono shadow-xs'>
-                  <div className='flex items-center justify-between mb-3'>
-                    <span className='text-xs text-zinc-500 uppercase font-semibold tracking-wider'>
-                      São Paulo / Brasília (BRT)
-                    </span>
-                    <div className='w-6 h-6 rounded-full overflow-hidden border border-zinc-200 shadow-2xs'>
-                      <BrazilFlagCircle className='w-full h-full' />
-                    </div>
-                  </div>
-                  <p className='text-3xl sm:text-4xl font-bold text-zinc-950 tracking-tight'>
-                    {timeBrazil || 'Loading...'}
-                  </p>
-                  <span className='text-[11px] text-zinc-500 mt-1 block'>Local Time (Brazil)</span>
-                </div>
-              </div>
+              {/* Row 3: focus board + done this week */}
+              <FocusSection initial={data.tasks} today={data.today} />
 
-              {/* Currency Converter */}
-              <div className='border border-gray-200 rounded-sm bg-white p-6 shadow-xs'>
-                <h3 className='font-mono text-sm font-bold text-zinc-900 flex items-center gap-2 mb-4'>
-                  <ArrowRightLeft className='w-4 h-4 text-emerald-700' />
-                  Live Expat Remittance Calculator (CAD ⇄ BRL)
-                </h3>
+              {/* Row 4: English + admin */}
+              <EnglishCard />
+              <DeadlinesCard initial={data.deadlines} today={data.today.date} />
 
-                <div className='grid grid-cols-1 md:grid-cols-3 gap-6 font-mono'>
-                  <div className='p-4 rounded-sm bg-gray-50 border border-gray-200'>
-                    <label className='block text-xs text-zinc-600 mb-1 font-medium'>CAD Amount:</label>
-                    <input
-                      type='number'
-                      value={cadAmount}
-                      onChange={(e) => setCadAmount(Number(e.target.value))}
-                      className='w-full text-2xl font-bold bg-transparent text-zinc-900 focus:outline-none'
-                    />
-                    <span className='text-[11px] text-zinc-500'>Canadian Dollar ($)</span>
-                  </div>
-
-                  <div className='p-4 rounded-sm bg-gray-50 border border-gray-200'>
-                    <span className='block text-xs text-zinc-600 mb-1 font-medium'>Equals BRL:</span>
-                    <p className='text-2xl font-bold text-emerald-700'>
-                      R$ {(cadAmount * cadToBrlRate).toFixed(2)}
-                    </p>
-                    <span className='text-[11px] text-zinc-500'>1 CAD ≈ R$ {cadToBrlRate}</span>
-                  </div>
-
-                  <div className='p-4 rounded-sm bg-gray-50 border border-gray-200'>
-                    <span className='block text-xs text-zinc-600 mb-1 font-medium'>USD Benchmark:</span>
-                    <p className='text-2xl font-bold text-zinc-800'>
-                      R$ {(cadAmount * 0.74 * usdToBrlRate).toFixed(2)}
-                    </p>
-                    <span className='text-[11px] text-zinc-500'>1 USD ≈ R$ {usdToBrlRate}</span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Cross-border Milestones */}
-              <div className='border border-gray-200 rounded-sm bg-white p-6 shadow-xs'>
-                <h3 className='font-mono text-sm font-bold text-zinc-900 mb-4'>
-                  Expat Compliance & Milestones
-                </h3>
-                <div className='space-y-3 font-mono text-xs'>
-                  <div className='p-3.5 rounded-sm bg-gray-50 border border-gray-100 flex items-center justify-between'>
-                    <div>
-                      <span className='text-zinc-900 font-semibold'>Declaração Saída Definitiva / IRPF</span>
-                      <p className='text-[11px] text-zinc-500 mt-0.5'>Brazilian tax non-residence status maintained</p>
-                    </div>
-                    <span className='text-[11px] px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-medium'>
-                      Regular
-                    </span>
-                  </div>
-
-                  <div className='p-3.5 rounded-sm bg-gray-50 border border-gray-100 flex items-center justify-between'>
-                    <div>
-                      <span className='text-zinc-900 font-semibold'>TNE / CRA Notice of Assessment</span>
-                      <p className='text-[11px] text-zinc-500 mt-0.5'>Canadian annual tax documentation</p>
-                    </div>
-                    <span className='text-[11px] px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-medium'>
-                      On file
-                    </span>
-                  </div>
-                </div>
-              </div>
+              {/* Row 5: portfolio traffic + scratchpad */}
+              <TrafficCard data={traffic} />
+              <ScratchpadCard initial={data.scratchpad} live={data.live} />
             </div>
-          )}
+          </div>
+        </main>
 
-          {/* TAB 4: QUICK SCRATCHPAD */}
-          {activeTab === 'notes' && (
-            <div className='space-y-4'>
-              <div className='flex items-center justify-between pb-2 border-b border-gray-200'>
-                <div>
-                  <h2 className='text-xl font-bold font-mono text-zinc-950'>Private Scratchpad</h2>
-                  <p className='text-xs text-zinc-500 font-mono mt-0.5'>
-                    Ephemeral developer clipboard auto-saved to your local storage.
-                  </p>
-                </div>
-
-                <button
-                  onClick={copyNotes}
-                  className='flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border border-gray-200 hover:border-black bg-white text-xs font-mono text-zinc-800 hover:text-black transition-colors cursor-pointer shadow-2xs'
-                >
-                  {copiedNotes ? (
-                    <Check className='w-3.5 h-3.5 text-emerald-600' />
-                  ) : (
-                    <Copy className='w-3.5 h-3.5 text-zinc-500' />
-                  )}
-                  <span>{copiedNotes ? 'Copied' : 'Copy All'}</span>
-                </button>
-              </div>
-
-              <textarea
-                value={scratchpad}
-                onChange={(e) => handleNotesChange(e.target.value)}
-                placeholder='Paste terminal snippets, temporary env vars, ideas, or reminders here...'
-                rows={16}
-                className='w-full p-4 rounded-sm bg-white border border-gray-200 text-xs sm:text-sm font-mono text-zinc-900 focus:bg-white focus:outline-none focus:border-black focus:ring-1 focus:ring-black placeholder:text-zinc-400 resize-y shadow-xs leading-relaxed'
-              />
-            </div>
-          )}
-        </div>
-      </main>
-
-      {/* Minimal Private Footer */}
-      <footer className='border-t border-gray-100 py-6 text-center text-xs font-mono text-zinc-400 bg-white'>
-        Mission Control · Private Administration · franciskodama.com.br
-      </footer>
-    </div>
+        <footer className='border-t border-gray-100 py-6 text-center text-xs font-mono text-zinc-500 bg-white'>
+          Mission Control · franciskodama.com.br
+        </footer>
+      </div>
+    </PersistContext.Provider>
   );
 }

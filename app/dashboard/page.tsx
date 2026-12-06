@@ -1,12 +1,15 @@
-import React from 'react';
 import { auth } from '@/auth';
 import { connection } from 'next/server';
 import { redirect } from 'next/navigation';
 import { DashboardClient } from '@/components/dashboard/DashboardClient';
+import { getPortfolioTraffic } from '@/lib/portfolio-traffic';
+import { getAdmin } from '@/lib/admin';
+import { getDashboardData } from '@/lib/dashboard-data';
 
 export const metadata = {
   title: 'Mission Control | Francis Kodama',
-  description: 'Private Command Center & Developer Operations Hub',
+  description: 'Private Command Center',
+  robots: { index: false, follow: false },
 };
 
 export const instant = false;
@@ -15,27 +18,17 @@ export default async function DashboardPage() {
   // Session reading uses crypto: render per request, not at prerender.
   await connection();
   const session = await auth();
-
   if (!session?.user?.email) {
     redirect('/login');
   }
 
-  const allowedEmails = (process.env.ADMIN_EMAIL || '')
-    .split(',')
-    .map((e) => e.trim().toLowerCase())
-    .filter(Boolean);
-
-  const userEmail = session.user.email.toLowerCase();
-
-  if (allowedEmails.length > 0 && !allowedEmails.includes(userEmail)) {
+  const admin = await getAdmin();
+  if (!admin) {
     redirect('/unauthorized');
   }
 
-  return (
-    <DashboardClient
-      userEmail={session.user.email}
-      userName={session.user.name}
-      userImage={session.user.image}
-    />
-  );
+  // Only fetched after the login check, so private data never loads for visitors.
+  const [traffic, data] = await Promise.all([getPortfolioTraffic(), getDashboardData()]);
+
+  return <DashboardClient userName={admin.name} userEmail={admin.email ?? ''} traffic={traffic} data={data} />;
 }

@@ -1,4 +1,4 @@
-// Mock data for the /dashboard/preview prototype.
+// Mock data for the dashboard cards not connected yet.
 // Every value here is a placeholder. When a panel is approved, its block is
 // replaced by a real data source (noted next to each one).
 

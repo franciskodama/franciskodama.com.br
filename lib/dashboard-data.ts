@@ -12,7 +12,7 @@ import {
   type Lane,
   type TodayInfo,
 } from './dashboard-shared';
-import { boardTasks, deadlines as mockDeadlines, practices as mockPractices } from '@/components/dashboard/preview/mockData';
+import { boardTasks, deadlines as mockDeadlines, practices as mockPractices } from '@/components/dashboard/mockData';
 
 export function ottawaDate(d: Date = new Date()): string {
   return d.toLocaleDateString('en-CA', { timeZone: TIME_ZONE }); // YYYY-MM-DD

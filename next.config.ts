@@ -15,6 +15,10 @@ const nextConfig: NextConfig = {
     '/pm-skills': ['./private/pm-skills/index.html'],
     '/pm-skills/download': ['./private/pm-skills/pack.zip'],
   },
+  // The dashboard was built at /dashboard/preview first; keep old bookmarks working.
+  async redirects() {
+    return [{ source: '/dashboard/preview', destination: '/dashboard', permanent: true }];
+  },
   experimental: {
     agentFeedback: true,
   },
