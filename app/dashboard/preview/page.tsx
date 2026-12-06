@@ -1,6 +1,8 @@
 import { auth } from '@/auth';
+import { connection } from 'next/server';
 import { redirect } from 'next/navigation';
 import { PreviewClient } from '@/components/dashboard/preview/PreviewClient';
+import { getPortfolioTraffic } from '@/lib/portfolio-traffic';
 
 export const metadata = {
   title: 'Mission Control Preview | Francis Kodama',
@@ -10,6 +12,8 @@ export const metadata = {
 export const instant = false;
 
 export default async function DashboardPreviewPage() {
+  // Session reading uses crypto: render per request, not at prerender.
+  await connection();
   const session = await auth();
 
   if (!session?.user?.email) {
@@ -25,5 +29,8 @@ export default async function DashboardPreviewPage() {
     redirect('/unauthorized');
   }
 
-  return <PreviewClient userName={session.user.name} />;
+  // Only fetched after the login check, so analytics never load for visitors.
+  const traffic = await getPortfolioTraffic();
+
+  return <PreviewClient userName={session.user.name} traffic={traffic} />;
 }

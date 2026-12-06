@@ -163,13 +163,25 @@ export const deadlines: Deadline[] = [
 ];
 
 // Source later: new private DB
+// Focus board: Today / This week / Later. Checking a task moves it to "Done this week".
+export type Lane = 'today' | 'week' | 'later';
+export type Task = { id: string; text: string; lane: Lane; done?: boolean; doneOn?: string };
+
+export const TODAY_LIMIT = 3;
+
+export const boardTasks: Task[] = [
+  { id: 't1', text: 'Polish dashboard prototype', lane: 'today' },
+  { id: 't2', text: 'Conversation practice with Pnina', lane: 'today' },
+  { id: 't3', text: 'Book passport appointment', lane: 'week' },
+  { id: 't4', text: 'Draft case study: Monkey Business', lane: 'week' },
+  { id: 't5', text: 'Review PR card renewal steps', lane: 'later' },
+  { id: 't6', text: 'Write LinkedIn post on discovery', lane: 'later' },
+  { id: 't7', text: 'Prepare for Wednesday interview', lane: 'today', done: true, doneOn: 'Tue' },
+  { id: 't8', text: 'Sentence game: 3 rounds', lane: 'today', done: true, doneOn: 'Mon' },
+];
+
 export const weeklyFocus = {
   week: 'Week 48',
-  priorities: [
-    { text: 'Prepare for Wednesday interview', done: true },
-    { text: 'Ship dashboard prototype', done: false },
-    { text: 'Three conversation practices', done: false },
-  ],
   fridayReview: {
     due: 'Friday',
     questions: ['What moved forward?', 'What got stuck, and why?', 'One thing to change next week'],

@@ -1,5 +1,6 @@
 import React from 'react';
 import { auth } from '@/auth';
+import { connection } from 'next/server';
 import { redirect } from 'next/navigation';
 import { DashboardClient } from '@/components/dashboard/DashboardClient';
 
@@ -11,6 +12,8 @@ export const metadata = {
 export const instant = false;
 
 export default async function DashboardPage() {
+  // Session reading uses crypto: render per request, not at prerender.
+  await connection();
   const session = await auth();
 
   if (!session?.user?.email) {
