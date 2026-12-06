@@ -41,21 +41,6 @@ export type CalendarEvent = {
 };
 
 export const weekLabel = 'Nov 23 – 29';
-export const todayIndex = 2; // Wednesday
-export const todayLabel = 'Wednesday, November 25';
-
-// Source later: Open-Meteo (free, no API key), by city coordinates
-export const weatherLocation = { city: 'Ottawa', latitude: 45.4215, longitude: -75.6972, timezone: 'America/Toronto' };
-
-export const weather = {
-  condition: 'cloudy' as 'clear' | 'partly' | 'cloudy' | 'rain' | 'snow' | 'storm' | 'fog',
-  summary: 'Cloudy',
-  tempC: 3,
-  feelsLikeC: -2,
-  windKmh: 22,
-  windDir: 'NW',
-};
-
 export const calendar: CalendarEvent[] = [
   { day: 0, time: '10:00', title: 'Dentist', kind: 'tomato' },
   { day: 1, time: '18:30', title: 'Conversation practice', kind: 'influency', host: 'Silvia' },
@@ -66,7 +51,7 @@ export const calendar: CalendarEvent[] = [
   { day: 5, time: '11:00', title: 'Call with family', kind: 'tomato' },
 ];
 
-// Source later: new private DB (manual check-ins), English filled from the game logs
+// Shape of the mock check-ins, used only when no database is set
 export type Practice = {
   id: string;
   label: string;
@@ -153,7 +138,7 @@ export const linkGroups: LinkGroup[] = [
   },
 ];
 
-// Source later: new private DB
+// Used only when no database is set
 export type Deadline = {
   label: string;
   detail: string;
@@ -169,12 +154,10 @@ export const deadlines: Deadline[] = [
   { label: 'PR card', detail: 'Renewal', date: 'Mar 3, 2029', daysLeft: 829 },
 ];
 
-// Source later: new private DB
+// Used only when no database is set
 // Focus board: Today / This week / Later. Checking a task moves it to "Done this week".
 export type Lane = 'today' | 'week' | 'later';
 export type Task = { id: string; text: string; lane: Lane; done?: boolean; doneOn?: string };
-
-export const TODAY_LIMIT = 3;
 
 export const boardTasks: Task[] = [
   { id: 't1', text: 'Polish dashboard prototype', lane: 'today' },

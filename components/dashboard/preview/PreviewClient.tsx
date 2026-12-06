@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import {
@@ -32,32 +32,61 @@ import {
   Target,
   TrendingDown,
   TrendingUp,
+  Trash2,
   Trophy,
   Wallet,
   Wind,
+  X,
 } from 'lucide-react';
 import {
-  TODAY_LIMIT,
-  boardTasks,
   calendar,
   cheatSheets,
-  deadlines,
   english,
   habit,
   linkGroups,
   mori,
   netWorth,
-  practices as initialPractices,
   spending,
-  todayIndex,
-  todayLabel,
-  weather,
-  weatherLocation,
   weekLabel,
   weeklyFocus,
 } from './mockData';
-import type { Lane, LinkGroup, Task } from './mockData';
+import type { LinkGroup } from './mockData';
 import type { PortfolioTraffic } from '@/lib/portfolio-traffic';
+import {
+  LANES,
+  PRACTICES,
+  TODAY_LIMIT,
+  addDays,
+  addYears,
+  daysBetween,
+  formatDate,
+  practiceStats,
+  shortDay,
+  type BoardTask,
+  type DashboardData,
+  type DeadlineItem,
+  type Lane,
+  type TodayInfo,
+  type WeatherNow,
+} from '@/lib/dashboard-shared';
+import {
+  addTask as addTaskAction,
+  deleteDeadline as deleteDeadlineAction,
+  deleteTask as deleteTaskAction,
+  moveTask as moveTaskAction,
+  renewDeadline as renewDeadlineAction,
+  saveDeadline as saveDeadlineAction,
+  saveScratchpad,
+  setCheckIn,
+  setTaskDone as setTaskDoneAction,
+} from '@/app/dashboard/preview/actions';
+
+// Runs a Server Action when the database is connected; a no-op on mock data.
+type Persist = <T>(fn: () => Promise<T>, onDone?: (result: T) => void) => void;
+const PersistContext = createContext<Persist>(() => {});
+const usePersist = () => useContext(PersistContext);
+
+const newId = () => crypto.randomUUID();
 
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
@@ -199,7 +228,7 @@ function NetWorthCard() {
   );
 }
 
-function CalendarCard() {
+function CalendarCard({ todayIndex }: { todayIndex: number }) {
   return (
     <Card
       title={`This week · ${weekLabel}`}
@@ -251,54 +280,61 @@ function CalendarCard() {
   );
 }
 
-function PracticeCard() {
-  const [items, setItems] = useState(initialPractices);
+function PracticeCard({ initial, today }: { initial: Record<string, string[]>; today: string }) {
+  const persist = usePersist();
+  const [checkIns, setCheckIns] = useState(initial);
 
-  const toggleToday = (id: string) =>
-    setItems((prev) =>
-      prev.map((p) => {
-        if (p.id !== id || p.auto) return p;
-        const last7 = [...p.last7];
-        const done = !last7[6];
-        last7[6] = done;
-        return { ...p, last7, streak: done ? p.streak + 1 : Math.max(0, p.streak - 1) };
-      })
-    );
+  const toggle = (practiceId: string, day: string) => {
+    const days = checkIns[practiceId] ?? [];
+    const done = !days.includes(day);
+    setCheckIns((prev) => ({
+      ...prev,
+      [practiceId]: done ? [...(prev[practiceId] ?? []), day] : (prev[practiceId] ?? []).filter((d) => d !== day),
+    }));
+    persist(() => setCheckIn(practiceId, day, done));
+  };
 
   return (
     <Card title='Daily practice' icon={<Target className='w-4 h-4 text-brand' />} source='check-ins'>
       <ul className='space-y-3'>
-        {items.map((p) => {
-          const doneToday = p.last7[6];
+        {PRACTICES.map((p) => {
+          const { last7, streak, best } = practiceStats(checkIns[p.id] ?? [], today);
+          const doneToday = last7[6];
           return (
             <li key={p.id} className='flex items-center gap-3'>
               <button
-                onClick={() => toggleToday(p.id)}
-                disabled={p.auto}
-                title={p.auto ? 'Filled automatically from the English games' : 'Mark today'}
-                className={`w-7 h-7 shrink-0 rounded-full border flex items-center justify-center transition-colors ${
+                onClick={() => toggle(p.id, today)}
+                title={doneToday ? 'Undo today' : 'Mark today'}
+                aria-pressed={doneToday}
+                className={`w-7 h-7 shrink-0 rounded-full border flex items-center justify-center transition-colors cursor-pointer ${
                   doneToday ? 'bg-black border-black text-white' : 'border-gray-300 text-transparent hover:border-black'
-                } ${p.auto ? 'cursor-default' : 'cursor-pointer'}`}
+                }`}
               >
                 <Check className='w-3.5 h-3.5' />
               </button>
               <div className='flex-1 min-w-0'>
-                <p className='font-mono text-xs text-zinc-900 font-semibold truncate'>
-                  {p.label}
-                  {p.auto && <span className='ml-1.5 text-[10px] text-zinc-500 font-normal'>auto</span>}
-                </p>
+                <p className='font-mono text-xs text-zinc-900 font-semibold truncate'>{p.label}</p>
                 <div className='flex gap-1 mt-1'>
-                  {p.last7.map((v, i) => (
-                    <span key={i} className={`w-3 h-1.5 rounded-full ${v ? 'bg-emerald-500' : 'bg-gray-200'}`} />
-                  ))}
+                  {last7.map((v, i) => {
+                    const day = addDays(today, i - 6);
+                    return (
+                      <button
+                        key={day}
+                        onClick={() => toggle(p.id, day)}
+                        title={`${shortDay(day)}: ${v ? 'done (click to undo)' : 'missed (click to fill in)'}`}
+                        aria-label={`${p.label}, ${shortDay(day)}`}
+                        className={`w-3 h-1.5 rounded-full cursor-pointer hover:ring-1 hover:ring-zinc-400 ${v ? 'bg-emerald-500' : 'bg-gray-200'}`}
+                      />
+                    );
+                  })}
                 </div>
               </div>
               <div className='text-right shrink-0'>
                 <p className='font-mono text-sm font-bold text-zinc-950 flex items-center gap-1 justify-end'>
-                  <Flame className={`w-3.5 h-3.5 ${p.streak > 0 ? 'text-yellow' : 'text-zinc-300'}`} />
-                  {p.streak}
+                  <Flame className={`w-3.5 h-3.5 ${streak > 0 ? 'text-yellow' : 'text-zinc-300'}`} />
+                  {streak}
                 </p>
-                <p className='font-mono text-[10px] text-zinc-500'>best {p.best}</p>
+                <p className='font-mono text-[10px] text-zinc-500'>best {best}</p>
               </div>
             </li>
           );
@@ -468,12 +504,6 @@ function EnglishCard() {
   );
 }
 
-const LANES: { id: Lane; label: string }[] = [
-  { id: 'today', label: 'Today' },
-  { id: 'week', label: 'This week' },
-  { id: 'later', label: 'Later' },
-];
-
 function AddTask({ onAdd }: { onAdd: (text: string) => void }) {
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState('');
@@ -511,28 +541,44 @@ function AddTask({ onAdd }: { onAdd: (text: string) => void }) {
   );
 }
 
-function FocusSection() {
-  const [tasks, setTasks] = useState<Task[]>(boardTasks);
+function FocusSection({ initial, today }: { initial: BoardTask[]; today: TodayInfo }) {
+  const persist = usePersist();
+  const [tasks, setTasks] = useState<BoardTask[]>(initial);
   const [dragId, setDragId] = useState<string | null>(null);
   const [overLane, setOverLane] = useState<Lane | null>(null);
-  const nextId = useRef(boardTasks.length + 1);
-  const todayLabelShort = DAYS[todayIndex];
 
-  const move = (id: string, lane: Lane) => setTasks((prev) => prev.map((t) => (t.id === id ? { ...t, lane } : t)));
-  const setDone = (id: string, done: boolean) =>
+  const move = (id: string, lane: Lane) => {
+    const task = tasks.find((t) => t.id === id);
+    if (!task || task.lane === lane) return;
+    // Moved tasks go to the bottom of their new lane, same as the saved order.
+    setTasks((prev) => [...prev.filter((t) => t.id !== id), { ...task, lane }]);
+    persist(() => moveTaskAction(id, lane));
+  };
+  const setDone = (id: string, done: boolean) => {
     setTasks((prev) =>
-      prev.map((t) => (t.id === id ? { ...t, done, doneOn: done ? todayLabelShort : undefined, lane: done ? t.lane : 'today' } : t))
+      prev.map((t) =>
+        t.id === id ? { ...t, doneOn: done ? shortDay(today.date) : undefined, lane: done ? t.lane : 'today' } : t
+      )
     );
-  const add = (lane: Lane, text: string) =>
-    setTasks((prev) => [...prev, { id: `t${nextId.current++}`, text, lane }]);
+    persist(() => setTaskDoneAction(id, done));
+  };
+  const add = (lane: Lane, text: string) => {
+    const id = newId();
+    setTasks((prev) => [...prev, { id, text, lane }]);
+    persist(() => addTaskAction(id, text, lane));
+  };
+  const remove = (id: string) => {
+    setTasks((prev) => prev.filter((t) => t.id !== id));
+    persist(() => deleteTaskAction(id));
+  };
 
-  const open = tasks.filter((t) => !t.done);
-  const done = tasks.filter((t) => t.done);
+  const open = tasks.filter((t) => !t.doneOn);
+  const done = tasks.filter((t) => t.doneOn);
 
   return (
     <>
       <Card
-        title={`Focus board · ${weeklyFocus.week}`}
+        title={`Focus board · Week ${today.isoWeek}`}
         icon={<Target className='w-4 h-4 text-brand' />}
         source='private db'
         className='lg:col-span-2'
@@ -593,22 +639,32 @@ function FocusSection() {
                       className='mt-0.5 accent-black cursor-pointer shrink-0'
                     />
                     <span className='font-mono text-[11px] text-zinc-900 leading-snug flex-1'>{t.text}</span>
-                    {/* Touch fallback: drag and drop does not work on phones */}
-                    <label className='relative shrink-0 text-zinc-300 hover:text-black sm:opacity-0 sm:group-hover:opacity-100 transition-opacity'>
-                      <ArrowRightLeft className='w-3 h-3 mt-0.5' />
-                      <select
-                        value={t.lane}
-                        onChange={(e) => move(t.id, e.target.value as Lane)}
-                        aria-label={`Move "${t.text}"`}
-                        className='absolute inset-0 opacity-0 cursor-pointer'
+                    <span className='flex items-center gap-1.5 shrink-0 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 transition-opacity'>
+                      {/* Touch fallback: drag and drop does not work on phones */}
+                      <label className='relative text-zinc-300 hover:text-black'>
+                        <ArrowRightLeft className='w-3 h-3 mt-0.5' />
+                        <select
+                          value={t.lane}
+                          onChange={(e) => move(t.id, e.target.value as Lane)}
+                          aria-label={`Move "${t.text}"`}
+                          className='absolute inset-0 opacity-0 cursor-pointer'
+                        >
+                          {LANES.map((l) => (
+                            <option key={l.id} value={l.id}>
+                              {l.label}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <button
+                        onClick={() => remove(t.id)}
+                        aria-label={`Delete "${t.text}"`}
+                        title='Delete'
+                        className='text-zinc-300 hover:text-brand cursor-pointer'
                       >
-                        {LANES.map((l) => (
-                          <option key={l.id} value={l.id}>
-                            {l.label}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
+                        <X className='w-3 h-3 mt-0.5' />
+                      </button>
+                    </span>
                   </div>
                 ))}
                 <AddTask onAdd={(text) => add(lane.id, text)} />
@@ -622,7 +678,7 @@ function FocusSection() {
   );
 }
 
-function DoneCard({ done, onUndo }: { done: Task[]; onUndo: (id: string) => void }) {
+function DoneCard({ done, onUndo }: { done: BoardTask[]; onUndo: (id: string) => void }) {
   return (
     <Card title='Done this week' icon={<Trophy className='w-4 h-4 text-emerald-700' />} source={`${done.length} wins`}>
       {done.length === 0 ? (
@@ -660,34 +716,187 @@ function DoneCard({ done, onUndo }: { done: Task[]; onUndo: (id: string) => void
   );
 }
 
-function DeadlinesCard() {
+const inputClass =
+  'w-full px-2 py-1.5 rounded-sm bg-white border border-gray-300 font-mono text-xs text-zinc-900 focus:outline-none focus:border-black';
+
+function DeadlineForm({
+  item,
+  onSave,
+  onCancel,
+  onDelete,
+}: {
+  item: DeadlineItem;
+  onSave: (item: DeadlineItem) => void;
+  onCancel: () => void;
+  onDelete?: () => void;
+}) {
+  const [draft, setDraft] = useState(item);
+  const valid = draft.label.trim() && /^\d{4}-\d{2}-\d{2}$/.test(draft.dueDate);
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (valid) onSave({ ...draft, label: draft.label.trim(), detail: draft.detail.trim() });
+      }}
+      onKeyDown={(e) => e.key === 'Escape' && onCancel()}
+      className='p-3 rounded-sm bg-gray-50 border border-black space-y-2'
+    >
+      <input
+        autoFocus
+        value={draft.label}
+        onChange={(e) => setDraft({ ...draft, label: e.target.value })}
+        placeholder='What (e.g. Passport)'
+        maxLength={80}
+        aria-label='Deadline name'
+        className={inputClass}
+      />
+      <input
+        value={draft.detail}
+        onChange={(e) => setDraft({ ...draft, detail: e.target.value })}
+        placeholder='Detail (optional)'
+        maxLength={120}
+        aria-label='Detail'
+        className={inputClass}
+      />
+      <div className='flex gap-2'>
+        <input
+          type='date'
+          value={draft.dueDate}
+          onChange={(e) => setDraft({ ...draft, dueDate: e.target.value })}
+          aria-label='Due date'
+          className={inputClass}
+        />
+        <select
+          value={draft.repeatYears ?? ''}
+          onChange={(e) => setDraft({ ...draft, repeatYears: e.target.value ? Number(e.target.value) : null })}
+          aria-label='Repeats'
+          className={inputClass}
+        >
+          <option value=''>One time</option>
+          {[1, 2, 3, 4, 5, 10].map((n) => (
+            <option key={n} value={n}>
+              Every {n === 1 ? 'year' : `${n} years`}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div className='flex items-center gap-2 pt-1'>
+        <button
+          type='submit'
+          disabled={!valid}
+          className='rounded-full bg-black hover:bg-brand disabled:opacity-40 px-3 py-1 text-white text-[11px] font-mono font-semibold cursor-pointer'
+        >
+          Save
+        </button>
+        <button type='button' onClick={onCancel} className='px-2 py-1 text-[11px] font-mono text-zinc-600 hover:text-black cursor-pointer'>
+          Cancel
+        </button>
+        {onDelete && (
+          <button
+            type='button'
+            onClick={onDelete}
+            className='ml-auto flex items-center gap-1 px-2 py-1 text-[11px] font-mono text-zinc-500 hover:text-brand cursor-pointer'
+          >
+            <Trash2 className='w-3 h-3' /> Delete
+          </button>
+        )}
+      </div>
+    </form>
+  );
+}
+
+function DeadlinesCard({ initial, today }: { initial: DeadlineItem[]; today: string }) {
+  const persist = usePersist();
+  const [items, setItems] = useState(initial);
+  const [editing, setEditing] = useState<string | null>(null); // id, or 'new'
+
+  const sorted = [...items].sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+
+  const save = (item: DeadlineItem) => {
+    setItems((prev) => (prev.some((d) => d.id === item.id) ? prev.map((d) => (d.id === item.id ? item : d)) : [...prev, item]));
+    setEditing(null);
+    persist(() => saveDeadlineAction(item));
+  };
+  const remove = (id: string) => {
+    if (!window.confirm('Delete this deadline?')) return;
+    setItems((prev) => prev.filter((d) => d.id !== id));
+    setEditing(null);
+    persist(() => deleteDeadlineAction(id));
+  };
+  const renew = (id: string) =>
+    persist(
+      () => renewDeadlineAction(id),
+      (next) => setItems((prev) => prev.map((d) => (d.id === id ? { ...d, dueDate: next } : d)))
+    );
+
   return (
     <Card
       title='Life admin'
       icon={<CalendarDays className='w-4 h-4 text-zinc-500' />}
       source='private db'
+      action={
+        editing !== 'new' && (
+          <button
+            onClick={() => setEditing('new')}
+            className='flex items-center gap-1 px-2.5 py-1 rounded-full border border-gray-200 hover:border-black bg-white text-[11px] font-mono text-zinc-700 hover:text-black cursor-pointer'
+          >
+            <Plus className='w-3 h-3' /> Add
+          </button>
+        )
+      }
     >
       <ul className='space-y-2'>
-        {deadlines.map((d) => (
-          <li
-            key={d.label}
-            className='flex items-center justify-between gap-3 p-3 rounded-sm bg-gray-50 border border-gray-100'
-          >
-            <div className='min-w-0'>
-              <p className='font-mono text-xs font-semibold text-zinc-900 truncate'>{d.label}</p>
-              <p className='font-mono text-[11px] text-zinc-500 truncate'>
-                {d.detail} · {d.date}
-              </p>
-            </div>
-            <span
-              className={`shrink-0 font-mono text-[11px] font-semibold px-2.5 py-0.5 rounded-full border ${daysLeftStyle(
-                d.daysLeft
-              )}`}
-            >
-              {d.daysLeft}d left
-            </span>
+        {editing === 'new' && (
+          <li>
+            <DeadlineForm
+              item={{ id: newId(), label: '', detail: '', dueDate: '', repeatYears: null }}
+              onSave={save}
+              onCancel={() => setEditing(null)}
+            />
           </li>
-        ))}
+        )}
+        {sorted.length === 0 && editing !== 'new' && (
+          <li className='font-mono text-[11px] text-zinc-500'>Nothing yet. Add renewals, filings and appointments here.</li>
+        )}
+        {sorted.map((d) => {
+          if (editing === d.id) {
+            return (
+              <li key={d.id}>
+                <DeadlineForm item={d} onSave={save} onCancel={() => setEditing(null)} onDelete={() => remove(d.id)} />
+              </li>
+            );
+          }
+          const left = daysBetween(today, d.dueDate);
+          return (
+            <li key={d.id} className='group flex items-center justify-between gap-3 p-3 rounded-sm bg-gray-50 border border-gray-100'>
+              <button
+                onClick={() => setEditing(d.id)}
+                title='Edit'
+                className='min-w-0 text-left cursor-pointer flex-1'
+              >
+                <p className='font-mono text-xs font-semibold text-zinc-900 truncate group-hover:underline'>{d.label}</p>
+                <p className='font-mono text-[11px] text-zinc-500 truncate'>
+                  {d.detail ? `${d.detail} · ` : ''}
+                  {formatDate(d.dueDate)}
+                  {d.repeatYears ? ` · every ${d.repeatYears === 1 ? 'year' : `${d.repeatYears} years`}` : ''}
+                </p>
+              </button>
+              {d.repeatYears && left <= 180 && (
+                <button
+                  onClick={() => renew(d.id)}
+                  title={`Renewed: move to ${formatDate(addYears(d.dueDate, d.repeatYears))}`}
+                  aria-label={`Mark ${d.label} renewed`}
+                  className='shrink-0 text-zinc-400 hover:text-emerald-700 cursor-pointer'
+                >
+                  <RefreshCw className='w-3.5 h-3.5' />
+                </button>
+              )}
+              <span className={`shrink-0 font-mono text-[11px] font-semibold px-2.5 py-0.5 rounded-full border ${daysLeftStyle(left)}`}>
+                {left < 0 ? `${-left}d overdue` : left === 0 ? 'today' : `${left}d left`}
+              </span>
+            </li>
+          );
+        })}
       </ul>
     </Card>
   );
@@ -724,17 +933,51 @@ function SpendingCard() {
   );
 }
 
-function ScratchpadCard() {
-  const [text, setText] = useState('');
+function ScratchpadCard({ initial, live }: { initial: string; live: boolean }) {
+  const persist = usePersist();
+  const [text, setText] = useState(initial);
+  const [status, setStatus] = useState<'saved' | 'typing' | 'saving'>('saved');
   const [copied, setCopied] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const latest = useRef(initial);
+
+  const flush = useCallback(() => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
+    const value = latest.current;
+    setStatus('saving');
+    persist(() => saveScratchpad(value), () => latest.current === value && setStatus('saved'));
+    if (!live) setStatus('saved');
+  }, [persist, live]);
+
+  // Save after a short pause in typing, and when leaving the page.
+  const onChange = (value: string) => {
+    setText(value);
+    latest.current = value;
+    setStatus('typing');
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(flush, 800);
+  };
+  useEffect(() => {
+    const onHide = () => timer.current && flush();
+    window.addEventListener('pagehide', onHide);
+    return () => window.removeEventListener('pagehide', onHide);
+  }, [flush]);
+
   return (
-    <Card title='Scratchpad' icon={<StickyNote className='w-4 h-4 text-zinc-500' />} source='synced (later)'>
+    <Card
+      title='Scratchpad'
+      icon={<StickyNote className='w-4 h-4 text-zinc-500' />}
+      source={!live ? 'not saved (mock)' : status === 'saved' ? 'saved' : 'saving...'}
+    >
       <textarea
         value={text}
-        onChange={(e) => setText(e.target.value)}
-        placeholder='Synced between phone and laptop once connected to the server...'
+        onChange={(e) => onChange(e.target.value)}
+        onBlur={() => timer.current && flush()}
+        placeholder='Quick notes, synced between phone and laptop...'
         rows={5}
-        className='w-full p-3 rounded-sm bg-gray-50 border border-gray-200 text-xs font-mono text-zinc-900 focus:bg-white focus:outline-none focus:border-black resize-y placeholder:text-zinc-400'
+        maxLength={20000}
+        className='w-full flex-1 p-3 rounded-sm bg-gray-50 border border-gray-200 text-xs font-mono text-zinc-900 focus:bg-white focus:outline-none focus:border-black resize-y placeholder:text-zinc-400'
       />
       <div className='flex justify-end mt-2'>
         <button
@@ -763,11 +1006,12 @@ const WEATHER_ICONS = {
   fog: CloudFog,
 };
 
-function WeatherStrip() {
+function WeatherStrip({ weather }: { weather: WeatherNow | null }) {
+  if (!weather) return null;
   const Icon = WEATHER_ICONS[weather.condition];
   return (
-    <div className='flex items-center gap-4 font-mono text-zinc-600' aria-label={`Current weather in ${weatherLocation.city}`}>
-      <span className='flex items-center gap-2' title={`${weatherLocation.city} · ${weather.summary}`}>
+    <div className='flex items-center gap-4 font-mono text-zinc-600' aria-label='Current weather in Ottawa'>
+      <span className='flex items-center gap-2' title={`Ottawa · ${weather.summary}`}>
         <Icon className='w-6 h-6 text-zinc-800' strokeWidth={1.5} />
         <span className='text-2xl font-bold text-zinc-950 tracking-tight'>{weather.tempC}°</span>
       </span>
@@ -892,80 +1136,105 @@ function TrafficCard({ data }: { data: PortfolioTraffic | null }) {
 export function PreviewClient({
   userName,
   traffic,
+  data,
 }: {
   userName?: string | null;
   traffic: PortfolioTraffic | null;
+  data: DashboardData;
 }) {
   const firstName = userName?.split(' ')[0] ?? 'Francis';
+  const [saveError, setSaveError] = useState(false);
+
+  const persist = useCallback<Persist>(
+    (fn, onDone) => {
+      if (!data.live) return;
+      fn()
+        .then((result) => onDone?.(result))
+        .catch((err) => {
+          console.error('[dashboard] save failed', err);
+          setSaveError(true);
+        });
+    },
+    [data.live]
+  );
 
   return (
-    <div className='min-h-screen bg-gray-50 text-zinc-900 flex flex-col font-sans'>
-      <header className='sticky top-0 z-40 border-b border-gray-100 bg-white/90 backdrop-blur-md px-4 sm:px-8 py-3.5 flex items-center justify-between gap-3'>
-        <div className='flex items-center gap-4'>
-          <Link href='/' className='flex items-center'>
-            <Image src='/images/logo-fkodama.png' alt='fkodama' width={120} height={44} priority className='h-7 w-auto' />
-          </Link>
-          <Link
-            href='/dashboard'
-            className='inline-flex items-center gap-1.5 text-xs font-mono text-zinc-500 hover:text-brand transition-colors'
-          >
-            <ArrowLeft className='w-3.5 h-3.5' />
-            <span>Current dashboard</span>
-          </Link>
-        </div>
-        <div className='flex items-center gap-2 sm:gap-3'>
-          <LinkMenu label='Links' icon={<Link2 className='w-3.5 h-3.5' />} groups={linkGroups} />
-          <div
-            title='Prototype · mock data'
-            className='flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-full bg-yellow/15 border border-yellow/40 text-[11px] font-mono text-zinc-800'
-          >
-            <FlaskConical className='w-3.5 h-3.5' />
-            <span className='font-semibold hidden sm:inline'>Prototype · mock data</span>
+    <PersistContext.Provider value={persist}>
+      <div className='min-h-screen bg-gray-50 text-zinc-900 flex flex-col font-sans'>
+        <header className='sticky top-0 z-40 border-b border-gray-100 bg-white/90 backdrop-blur-md px-4 sm:px-8 py-3.5 flex items-center justify-between gap-3'>
+          <div className='flex items-center gap-4'>
+            <Link href='/' className='flex items-center'>
+              <Image src='/images/logo-fkodama.png' alt='fkodama' width={120} height={44} priority className='h-7 w-auto' />
+            </Link>
+            <Link
+              href='/dashboard'
+              className='inline-flex items-center gap-1.5 text-xs font-mono text-zinc-500 hover:text-brand transition-colors'
+            >
+              <ArrowLeft className='w-3.5 h-3.5' />
+              <span>Current dashboard</span>
+            </Link>
           </div>
-        </div>
-      </header>
-
-      <main className='flex-1 py-8 sm:py-12'>
-        <div className='container mx-auto px-4 sm:px-6 max-w-6xl'>
-          <div className='mb-8 flex flex-wrap items-end justify-between gap-x-6 gap-y-3'>
-            <div>
-              <p className='font-mono text-xs text-zinc-600 uppercase tracking-wider'>{todayLabel}</p>
-              <h1 className='text-3xl sm:text-4xl font-bold tracking-tight text-black mt-1'>Good morning, {firstName}.</h1>
+          <div className='flex items-center gap-2 sm:gap-3'>
+            <LinkMenu label='Links' icon={<Link2 className='w-3.5 h-3.5' />} groups={linkGroups} />
+            <div
+              title={data.live ? 'Database connected · some cards still use mock data' : 'No database yet · mock data, changes are not saved'}
+              className='flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-full bg-yellow/15 border border-yellow/40 text-[11px] font-mono text-zinc-800'
+            >
+              <FlaskConical className='w-3.5 h-3.5' />
+              <span className='font-semibold hidden sm:inline'>{data.live ? 'Preview · partly live' : 'Prototype · mock data'}</span>
             </div>
-            <WeatherStrip />
           </div>
+        </header>
 
-          {/* Row 1: at a glance (own grid, 4 across on wide screens) */}
-          <div className='grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 sm:gap-5 mb-4 sm:mb-5'>
-            <MoriCard />
-            <HabitCard />
-            <NetWorthCard />
-            <SpendingCard />
+        {saveError && (
+          <div role='alert' className='bg-red-50 border-b border-red-200 px-4 py-2 text-center font-mono text-xs text-brand'>
+            A change was not saved. Reload the page to see what is stored.
           </div>
+        )}
 
-          <div className='grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5'>
+        <main className='flex-1 py-8 sm:py-12'>
+          <div className='container mx-auto px-4 sm:px-6 max-w-6xl'>
+            <div className='mb-8 flex flex-wrap items-end justify-between gap-x-6 gap-y-3'>
+              <div>
+                <p className='font-mono text-xs text-zinc-600 uppercase tracking-wider'>{data.today.label}</p>
+                <h1 className='text-3xl sm:text-4xl font-bold tracking-tight text-black mt-1'>
+                  {data.today.greeting}, {firstName}.
+                </h1>
+              </div>
+              <WeatherStrip weather={data.weather} />
+            </div>
 
-            {/* Row 2: this week + daily practice */}
-            <CalendarCard />
-            <PracticeCard />
+            {/* Row 1: at a glance (own grid, 4 across on wide screens) */}
+            <div className='grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 sm:gap-5 mb-4 sm:mb-5'>
+              <MoriCard />
+              <HabitCard />
+              <NetWorthCard />
+              <SpendingCard />
+            </div>
 
-            {/* Row 3: focus board + done this week */}
-            <FocusSection />
+            <div className='grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5'>
+              {/* Row 2: this week + daily practice */}
+              <CalendarCard todayIndex={data.today.dayIndex} />
+              <PracticeCard initial={data.checkIns} today={data.today.date} />
 
-            {/* Row 4: English + admin */}
-            <EnglishCard />
-            <DeadlinesCard />
+              {/* Row 3: focus board + done this week */}
+              <FocusSection initial={data.tasks} today={data.today} />
 
-            {/* Row 5: portfolio traffic + scratchpad */}
-            <TrafficCard data={traffic} />
-            <ScratchpadCard />
+              {/* Row 4: English + admin */}
+              <EnglishCard />
+              <DeadlinesCard initial={data.deadlines} today={data.today.date} />
+
+              {/* Row 5: portfolio traffic + scratchpad */}
+              <TrafficCard data={traffic} />
+              <ScratchpadCard initial={data.scratchpad} live={data.live} />
+            </div>
           </div>
-        </div>
-      </main>
+        </main>
 
-      <footer className='border-t border-gray-100 py-6 text-center text-xs font-mono text-zinc-500 bg-white'>
-        Mission Control · Prototype · franciskodama.com.br
-      </footer>
-    </div>
+        <footer className='border-t border-gray-100 py-6 text-center text-xs font-mono text-zinc-500 bg-white'>
+          Mission Control · Preview · franciskodama.com.br
+        </footer>
+      </div>
+    </PersistContext.Provider>
   );
 }
