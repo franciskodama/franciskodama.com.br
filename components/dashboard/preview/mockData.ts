@@ -132,7 +132,10 @@ export const linkGroups: LinkGroup[] = [
   },
   {
     label: 'English',
-    links: cheatSheets.map((s) => ({ title: s.title, url: s.url })),
+    links: [
+      ...cheatSheets.map((s) => ({ title: s.title, url: s.url })),
+      { title: 'English Sprints', url: 'https://influencyacademy.com/spaces/15759687/content' },
+    ],
   },
   {
     label: 'Apps',
@@ -143,6 +146,10 @@ export const linkGroups: LinkGroup[] = [
       { title: 'Monkey Mori', url: 'https://monkeymori.vercel.app' },
       { title: 'CMS', url: '/studio' },
     ],
+  },
+  {
+    label: 'Hobbies',
+    links: [{ title: 'Guitar Course', url: 'https://learnpracticeplay.com/login/' }],
   },
 ];
 

@@ -87,7 +87,7 @@ function Card({
         </h2>
         <div className='flex items-center gap-3'>
           {action}
-          <span className='text-[10px] font-mono uppercase tracking-wider text-zinc-400 whitespace-nowrap'>
+          <span className='text-[10px] font-mono uppercase tracking-wider text-zinc-500 whitespace-nowrap'>
             {source}
           </span>
         </div>
@@ -187,14 +187,14 @@ function NetWorthCard() {
     <Card title='Net worth' icon={<Wallet className='w-4 h-4 text-emerald-700' />} source='trezo'>
       <p className='font-mono text-3xl font-bold text-zinc-950 tracking-tight'>
         ${netWorth.value.toLocaleString('en-CA')}
-        <span className='text-sm text-zinc-400 font-medium ml-1'>{netWorth.currency}</span>
+        <span className='text-sm text-zinc-500 font-medium ml-1'>{netWorth.currency}</span>
       </p>
       <p className={`font-mono text-xs mt-1 flex items-center gap-1 ${up ? 'text-emerald-700' : 'text-brand'}`}>
         {up ? <TrendingUp className='w-3.5 h-3.5' /> : <TrendingDown className='w-3.5 h-3.5' />}
         {up ? '+' : ''}${netWorth.changeMonth.toLocaleString('en-CA')} ({netWorth.changeMonthPct}%) this month
       </p>
       <Sparkline values={netWorth.history} className='mt-auto pt-3 w-full h-12 text-emerald-600' />
-      <p className='font-mono text-[10px] text-zinc-400 mt-1'>Last 12 months</p>
+      <p className='font-mono text-[10px] text-zinc-500 mt-1'>Last 12 months</p>
     </Card>
   );
 }
@@ -285,7 +285,7 @@ function PracticeCard() {
               <div className='flex-1 min-w-0'>
                 <p className='font-mono text-xs text-zinc-900 font-semibold truncate'>
                   {p.label}
-                  {p.auto && <span className='ml-1.5 text-[10px] text-zinc-400 font-normal'>auto</span>}
+                  {p.auto && <span className='ml-1.5 text-[10px] text-zinc-500 font-normal'>auto</span>}
                 </p>
                 <div className='flex gap-1 mt-1'>
                   {p.last7.map((v, i) => (
@@ -298,7 +298,7 @@ function PracticeCard() {
                   <Flame className={`w-3.5 h-3.5 ${p.streak > 0 ? 'text-yellow' : 'text-zinc-300'}`} />
                   {p.streak}
                 </p>
-                <p className='font-mono text-[10px] text-zinc-400'>best {p.best}</p>
+                <p className='font-mono text-[10px] text-zinc-500'>best {p.best}</p>
               </div>
             </li>
           );
@@ -348,7 +348,7 @@ function LinkMenu({
       >
         {icon}
         {label}
-        {showCount && <span className='text-zinc-400'>{groups.reduce((n, g) => n + g.links.length, 0)}</span>}
+        {showCount && <span className='text-zinc-500'>{groups.reduce((n, g) => n + g.links.length, 0)}</span>}
         <ChevronDown className={`w-3 h-3 transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
       {open && (
@@ -361,7 +361,7 @@ function LinkMenu({
             .map((g, gi) => (
               <div key={g.label} role='group' aria-label={g.label} className={gi > 0 ? 'border-t border-gray-100 mt-1 pt-1' : ''}>
                 {groups.length > 1 && (
-                  <p className='px-3 pt-1.5 pb-1 font-mono text-[10px] uppercase tracking-wider text-zinc-400'>{g.label}</p>
+                  <p className='px-3 pt-1.5 pb-1 font-mono text-[10px] uppercase tracking-wider text-zinc-500'>{g.label}</p>
                 )}
                 {g.links.map((l) => {
                   const internal = l.url.startsWith('/');
@@ -375,7 +375,7 @@ function LinkMenu({
                       className='flex items-center justify-between gap-2 px-3 py-2 font-mono text-xs text-zinc-800 hover:bg-gray-50 hover:text-black'
                     >
                       {l.title}
-                      {!internal && <ExternalLink className='w-3 h-3 text-zinc-400 shrink-0' />}
+                      {!internal && <ExternalLink className='w-3 h-3 text-zinc-500 shrink-0' />}
                     </a>
                   );
                 })}
@@ -441,7 +441,7 @@ function EnglishCard() {
                       rel='noopener noreferrer'
                       title={`Open cheat sheet: ${sheet.title}`}
                       aria-label={`Open cheat sheet: ${sheet.title}`}
-                      className='text-zinc-400 hover:text-blue transition-colors'
+                      className='text-zinc-500 hover:text-blue transition-colors'
                     >
                       <BookOpen className='w-3.5 h-3.5' />
                     </a>
@@ -449,7 +449,7 @@ function EnglishCard() {
                 </span>
                 <span className='text-zinc-500'>
                   {g.now}%{' '}
-                  <span className={delta > 0 ? 'text-emerald-700' : delta < 0 ? 'text-zinc-400' : 'text-zinc-400'}>
+                  <span className={delta > 0 ? 'text-emerald-700' : delta < 0 ? 'text-zinc-500' : 'text-zinc-500'}>
                     ({delta > 0 ? '+' : ''}
                     {delta})
                   </span>
@@ -463,7 +463,7 @@ function EnglishCard() {
           );
         })}
       </ul>
-      <p className='font-mono text-[10px] text-zinc-400 mt-3'>Grey: first half of your answers · Blue: recent half</p>
+      <p className='font-mono text-[10px] text-zinc-500 mt-3'>Grey: first half of your answers · Blue: recent half</p>
     </Card>
   );
 }
@@ -481,7 +481,7 @@ function AddTask({ onAdd }: { onAdd: (text: string) => void }) {
     return (
       <button
         onClick={() => setEditing(true)}
-        className='w-full text-left px-2 py-1.5 rounded-sm font-mono text-[11px] text-zinc-400 hover:text-black hover:bg-white transition-colors cursor-pointer flex items-center gap-1'
+        className='w-full text-left px-2 py-1.5 rounded-sm font-mono text-[11px] text-zinc-500 hover:text-black hover:bg-white transition-colors cursor-pointer flex items-center gap-1'
       >
         <Plus className='w-3 h-3' /> Add
       </button>
@@ -564,7 +564,7 @@ function FocusSection() {
                   <span className='font-mono text-[11px] font-semibold text-zinc-700 uppercase tracking-wider'>
                     {lane.label}
                   </span>
-                  <span className={`font-mono text-[10px] ${over ? 'text-amber-600 font-semibold' : 'text-zinc-400'}`}>
+                  <span className={`font-mono text-[10px] ${over ? 'text-amber-600 font-semibold' : 'text-zinc-500'}`}>
                     {lane.id === 'today' ? `${items.length}/${TODAY_LIMIT}` : items.length}
                   </span>
                 </div>
@@ -626,7 +626,7 @@ function DoneCard({ done, onUndo }: { done: Task[]; onUndo: (id: string) => void
   return (
     <Card title='Done this week' icon={<Trophy className='w-4 h-4 text-emerald-700' />} source={`${done.length} wins`}>
       {done.length === 0 ? (
-        <p className='font-mono text-[11px] text-zinc-400'>Check a task on the board and it lands here.</p>
+        <p className='font-mono text-[11px] text-zinc-500'>Check a task on the board and it lands here.</p>
       ) : (
         <ul className='space-y-1.5'>
           {done.map((t) => (
@@ -639,14 +639,14 @@ function DoneCard({ done, onUndo }: { done: Task[]; onUndo: (id: string) => void
                 <Check className='w-3 h-3' />
               </button>
               <span className='font-mono text-[11px] text-zinc-800 leading-snug flex-1'>{t.text}</span>
-              <span className='font-mono text-[10px] text-zinc-400 shrink-0'>{t.doneOn}</span>
+              <span className='font-mono text-[10px] text-zinc-500 shrink-0'>{t.doneOn}</span>
             </li>
           ))}
         </ul>
       )}
       <div className='mt-auto pt-4 border-t border-gray-100'>
         <p className='font-mono text-[11px] font-semibold text-zinc-700 mb-1.5'>
-          Friday review <span className='text-zinc-400 font-normal'>· due {weeklyFocus.fridayReview.due}</span>
+          Friday review <span className='text-zinc-500 font-normal'>· due {weeklyFocus.fridayReview.due}</span>
         </p>
         <ul className='space-y-1'>
           {weeklyFocus.fridayReview.questions.map((q) => (
@@ -702,7 +702,7 @@ function SpendingCard() {
       <p className='font-mono text-xs text-zinc-500'>{spending.month}</p>
       <p className='font-mono text-3xl font-bold text-zinc-950 tracking-tight mt-1'>
         ${spending.spent.toLocaleString('en-CA')}
-        <span className='text-sm text-zinc-400 font-medium ml-1'>/ ${spending.budget.toLocaleString('en-CA')}</span>
+        <span className='text-sm text-zinc-500 font-medium ml-1'>/ ${spending.budget.toLocaleString('en-CA')}</span>
       </p>
       <div className='h-1.5 rounded-full bg-gray-100 overflow-hidden mt-3'>
         <div className={`h-full ${over ? 'bg-brand' : 'bg-blue'}`} style={{ width: `${Math.min(100, pct)}%` }} />
@@ -773,11 +773,11 @@ function WeatherStrip() {
       </span>
       <span className='h-6 w-px bg-gray-200' />
       <span className='text-[11px] leading-tight'>
-        <span className='block text-zinc-400 uppercase tracking-wider text-[10px]'>Feels like</span>
+        <span className='block text-zinc-500 uppercase tracking-wider text-[10px]'>Feels like</span>
         <span className='text-zinc-900 font-semibold'>{weather.feelsLikeC}°</span>
       </span>
       <span className='text-[11px] leading-tight'>
-        <span className='block text-zinc-400 uppercase tracking-wider text-[10px]'>Wind</span>
+        <span className='block text-zinc-500 uppercase tracking-wider text-[10px]'>Wind</span>
         <span className='text-zinc-900 font-semibold flex items-center gap-1'>
           <Wind className='w-3 h-3' />
           {weather.windKmh} km/h {weather.windDir}
@@ -813,7 +813,7 @@ function TrafficCard({ data }: { data: PortfolioTraffic | null }) {
       <div className='grid grid-cols-1 sm:grid-cols-3 gap-5'>
         {/* Visitors */}
         <div>
-          <p className='font-mono text-[10px] uppercase tracking-wider text-zinc-400'>Visitors</p>
+          <p className='font-mono text-[10px] uppercase tracking-wider text-zinc-500'>Visitors</p>
           <p className='font-mono text-3xl font-bold text-zinc-950 tracking-tight'>{data.visitors7d.toLocaleString('en-CA')}</p>
           {delta !== null ? (
             <p className={`font-mono text-[11px] flex items-center gap-1 ${up ? 'text-emerald-700' : 'text-brand'}`}>
@@ -822,10 +822,10 @@ function TrafficCard({ data }: { data: PortfolioTraffic | null }) {
               {delta}% vs previous 7 days
             </p>
           ) : (
-            <p className='font-mono text-[11px] text-zinc-400'>No data yet for the previous 7 days</p>
+            <p className='font-mono text-[11px] text-zinc-500'>No data yet for the previous 7 days</p>
           )}
           {data.daily.length > 1 && <Sparkline values={data.daily} className='w-full h-10 mt-2 text-blue' />}
-          <p className='font-mono text-[10px] text-zinc-400'>Last 30 days</p>
+          <p className='font-mono text-[10px] text-zinc-500'>Last 30 days</p>
           <div className='mt-3 rounded-sm bg-blue-50 border border-blue-100 px-2.5 py-1.5'>
             <p className='font-mono text-[11px] text-zinc-800'>
               <span className='font-bold'>{data.linkedinSessions7d}</span> visits from LinkedIn
@@ -835,9 +835,9 @@ function TrafficCard({ data }: { data: PortfolioTraffic | null }) {
 
         {/* Top pages */}
         <div>
-          <p className='font-mono text-[10px] uppercase tracking-wider text-zinc-400 mb-2'>Top pages</p>
+          <p className='font-mono text-[10px] uppercase tracking-wider text-zinc-500 mb-2'>Top pages</p>
           {data.topPages.length === 0 ? (
-            <p className='font-mono text-[11px] text-zinc-400'>No views yet</p>
+            <p className='font-mono text-[11px] text-zinc-500'>No views yet</p>
           ) : (
             <ul className='space-y-2'>
               {data.topPages.map((p) => (
@@ -858,7 +858,7 @@ function TrafficCard({ data }: { data: PortfolioTraffic | null }) {
         {/* Sources + countries */}
         <div className='space-y-4'>
           <div>
-            <p className='font-mono text-[10px] uppercase tracking-wider text-zinc-400 mb-2'>Sources</p>
+            <p className='font-mono text-[10px] uppercase tracking-wider text-zinc-500 mb-2'>Sources</p>
             <ul className='space-y-1'>
               {data.topSources.map((s) => (
                 <li key={s.source} className='flex justify-between gap-2 font-mono text-[11px]'>
@@ -871,7 +871,7 @@ function TrafficCard({ data }: { data: PortfolioTraffic | null }) {
             </ul>
           </div>
           <div>
-            <p className='font-mono text-[10px] uppercase tracking-wider text-zinc-400 mb-2'>Countries</p>
+            <p className='font-mono text-[10px] uppercase tracking-wider text-zinc-500 mb-2'>Countries</p>
             <ul className='space-y-1'>
               {data.topCountries.map((c) => (
                 <li key={c.country} className='flex justify-between gap-2 font-mono text-[11px]'>
@@ -899,7 +899,7 @@ export function PreviewClient({
   const firstName = userName?.split(' ')[0] ?? 'Francis';
 
   return (
-    <div className='min-h-screen bg-gray-50/50 text-zinc-900 flex flex-col font-sans'>
+    <div className='min-h-screen bg-gray-50 text-zinc-900 flex flex-col font-sans'>
       <header className='sticky top-0 z-40 border-b border-gray-100 bg-white/90 backdrop-blur-md px-4 sm:px-8 py-3.5 flex items-center justify-between gap-3'>
         <div className='flex items-center gap-4'>
           <Link href='/' className='flex items-center'>
@@ -929,7 +929,7 @@ export function PreviewClient({
         <div className='container mx-auto px-4 sm:px-6 max-w-6xl'>
           <div className='mb-8 flex flex-wrap items-end justify-between gap-x-6 gap-y-3'>
             <div>
-              <p className='font-mono text-xs text-zinc-500 uppercase tracking-wider'>{todayLabel}</p>
+              <p className='font-mono text-xs text-zinc-600 uppercase tracking-wider'>{todayLabel}</p>
               <h1 className='text-3xl sm:text-4xl font-bold tracking-tight text-black mt-1'>Good morning, {firstName}.</h1>
             </div>
             <WeatherStrip />
@@ -963,7 +963,7 @@ export function PreviewClient({
         </div>
       </main>
 
-      <footer className='border-t border-gray-100 py-6 text-center text-xs font-mono text-zinc-400 bg-white'>
+      <footer className='border-t border-gray-100 py-6 text-center text-xs font-mono text-zinc-500 bg-white'>
         Mission Control · Prototype · franciskodama.com.br
       </footer>
     </div>
