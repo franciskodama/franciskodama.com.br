@@ -4,8 +4,8 @@ import Image from 'next/image';
 import { Header } from '@/components/Header';
 import { Footer } from '@/components/Footer';
 import { CliSnippet } from '@/components/CliSnippet';
-import { CanadaFlagCircle } from '@/components/flags/CanadaFlagCircle';
-import { BrazilFlagCircle } from '@/components/flags/BrazilFlagCircle';
+import { CanadaFlag } from '@/components/flags/CanadaFlag';
+import { BrazilFlag } from '@/components/flags/BrazilFlag';
 import { getPosts } from '@/lib/posts';
 
 export default async function HomePage() {
@@ -42,22 +42,24 @@ export default async function HomePage() {
             </div>
           </div>
 
-          {/* Overlapping Circles (Canada + Brazil Flags) */}
+          {/* Tilted flag cards (Canada + Brazil), same 3:2 size */}
           <div className='flex flex-col items-center'>
-            <div className='relative flex gap-0 -mt-13 group cursor-pointer'>
-              {/* Canadian Flag circle */}
-              <div className='z-10 aspect-square w-26 h-26 flex justify-center items-center rounded-full border-white border-4 bg-white shadow-md transform translate-x-2 group-hover:scale-110 group-hover:-translate-x-5 transition-all duration-300 overflow-hidden'>
-                <CanadaFlagCircle className='w-full h-full' />
+            <div className='group relative -mt-14 flex h-32 w-72 cursor-pointer items-center justify-center [perspective:800px]'>
+              {/* Canadian Flag */}
+              <div className='absolute left-4 top-3 z-10 h-24 w-36 -rotate-[8deg] overflow-hidden rounded-xl bg-white shadow-[0_12px_30px_-8px_rgba(0,0,0,0.35)] ring-1 ring-black/10 transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:-translate-x-6 group-hover:-translate-y-1 group-hover:-rotate-[3deg] group-hover:scale-105'>
+                <CanadaFlag className='h-full w-full' />
+                <div className='pointer-events-none absolute inset-0 bg-gradient-to-br from-white/35 via-transparent to-black/15' />
+              </div>
+
+              {/* Brazilian Flag */}
+              <div className='absolute right-4 top-5 h-24 w-36 rotate-[7deg] overflow-hidden rounded-xl bg-white shadow-[0_12px_30px_-8px_rgba(0,0,0,0.35)] ring-1 ring-black/10 transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:translate-x-6 group-hover:-translate-y-1 group-hover:rotate-[3deg] group-hover:scale-105'>
+                <BrazilFlag className='h-full w-full' />
+                <div className='pointer-events-none absolute inset-0 bg-gradient-to-br from-white/35 via-transparent to-black/15' />
               </div>
 
               {/* Plus sign revealed on hover */}
-              <div className='text-black opacity-0 text-3xl scale-50 font-bold absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 group-hover:opacity-100 group-hover:scale-100 transition-all duration-300 ease-in-out pointer-events-none'>
+              <div className='pointer-events-none absolute left-1/2 top-1/2 z-20 flex h-8 w-8 -translate-x-1/2 -translate-y-1/2 scale-50 items-center justify-center rounded-full bg-white text-xl font-bold text-black opacity-0 shadow-md transition-all duration-500 group-hover:scale-100 group-hover:opacity-100'>
                 +
-              </div>
-
-              {/* Brazilian Flag circle */}
-              <div className='aspect-square w-26 h-26 border-white border-4 flex justify-center items-center rounded-full bg-white shadow-md transform -translate-x-2 group-hover:scale-110 group-hover:translate-x-5 transition-all duration-300 overflow-hidden'>
-                <BrazilFlagCircle className='w-full h-full' />
               </div>
             </div>
 
