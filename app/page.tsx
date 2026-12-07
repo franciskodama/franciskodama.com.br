@@ -46,13 +46,13 @@ export default async function HomePage() {
           <div className='flex flex-col items-center'>
             <div className='group relative -mt-14 flex h-32 w-72 cursor-pointer items-center justify-center [perspective:800px]'>
               {/* Canadian Flag */}
-              <div className='absolute left-4 top-3 z-10 h-24 w-36 -rotate-[8deg] overflow-hidden rounded-xl bg-white shadow-[0_12px_30px_-8px_rgba(0,0,0,0.35)] ring-1 ring-black/10 transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:-translate-x-6 group-hover:-translate-y-1 group-hover:-rotate-[3deg] group-hover:scale-105'>
+              <div className='absolute left-4 top-3 z-10 h-24 w-36 -rotate-[8deg] overflow-hidden bg-white shadow-[0_12px_30px_-8px_rgba(0,0,0,0.35)] ring-1 ring-black/10 transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:-translate-x-6 group-hover:-translate-y-1 group-hover:-rotate-[3deg] group-hover:scale-105'>
                 <CanadaFlag className='h-full w-full' />
                 <div className='pointer-events-none absolute inset-0 bg-gradient-to-br from-white/35 via-transparent to-black/15' />
               </div>
 
               {/* Brazilian Flag */}
-              <div className='absolute right-4 top-5 h-24 w-36 rotate-[7deg] overflow-hidden rounded-xl bg-white shadow-[0_12px_30px_-8px_rgba(0,0,0,0.35)] ring-1 ring-black/10 transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:translate-x-6 group-hover:-translate-y-1 group-hover:rotate-[3deg] group-hover:scale-105'>
+              <div className='absolute right-4 top-5 h-24 w-36 rotate-[7deg] overflow-hidden bg-white shadow-[0_12px_30px_-8px_rgba(0,0,0,0.35)] ring-1 ring-black/10 transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:translate-x-6 group-hover:-translate-y-1 group-hover:rotate-[3deg] group-hover:scale-105'>
                 <BrazilFlag className='h-full w-full' />
                 <div className='pointer-events-none absolute inset-0 bg-gradient-to-br from-white/35 via-transparent to-black/15' />
               </div>
