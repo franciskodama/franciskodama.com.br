@@ -45,9 +45,12 @@ export async function POST(req: Request) {
 
     const data = await res.json();
     return NextResponse.json({ success: true, simulated: false, data });
-  } catch (error: any) {
+  } catch (error: unknown) {
     return NextResponse.json(
-      { error: error?.message || 'Failed to dispatch email' },
+      {
+        error:
+          error instanceof Error ? error.message : 'Failed to dispatch email',
+      },
       { status: 500 }
     );
   }
