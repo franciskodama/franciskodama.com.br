@@ -53,6 +53,7 @@ import {
 } from './mockData';
 import type { LinkGroup } from './mockData';
 import type { PortfolioTraffic } from '@/lib/portfolio-traffic';
+import type { SpendingSummary } from '@/lib/monkey-business';
 import {
   LANES,
   PRACTICES,
@@ -969,33 +970,57 @@ function DeadlinesCard({ initial, today }: { initial: DeadlineItem[]; today: str
   );
 }
 
-function SpendingCard() {
-  const pct = Math.round((spending.spent / spending.budget) * 100);
-  const left = spending.budget - spending.spent;
-  const over = left < 0;
+const money = (n: number) => `$${Math.round(n).toLocaleString('en-CA')}`;
+
+function SpendingCard({ live, today }: { live: SpendingSummary | null; today: string }) {
+  // Not connected (no key set or Monkey Business unreachable): show the sample, tagged mock.
+  const isMock = !live;
+  const monthName = live
+    ? new Date(Date.UTC(live.year, live.month - 1, 1)).toLocaleDateString('en-CA', { month: 'long', timeZone: 'UTC' })
+    : spending.month;
+  const spent = live ? live.spent : spending.spent;
+  const budget = live ? live.budget : spending.budget;
+  const top = live ? live.top : spending.top;
+  const [y, m, d] = today.split('-').map(Number);
+  const daysLeft = live ? new Date(Date.UTC(y, m, 0)).getUTCDate() - d : spending.daysLeft;
+
+  const pct = budget > 0 ? Math.round((spent / budget) * 100) : 0;
+  const left = budget - spent;
+  const over = budget > 0 && left < 0;
   return (
-    <Card title='Spending' icon={<Receipt className='w-4 h-4 text-blue' />} source='monkey business' mock>
-      <p className='font-mono text-xs text-zinc-500'>{spending.month}</p>
+    <Card title='Spending' icon={<Receipt className='w-4 h-4 text-blue' />} source='monkey business' mock={isMock}>
+      <p className='font-mono text-xs text-zinc-500'>{monthName}</p>
       <p className='font-mono text-3xl font-bold text-zinc-950 tracking-tight mt-1'>
-        ${spending.spent.toLocaleString('en-CA')}
-        <span className='text-sm text-zinc-500 font-medium ml-1'>/ ${spending.budget.toLocaleString('en-CA')}</span>
+        {money(spent)}
+        {budget > 0 && <span className='text-sm text-zinc-500 font-medium ml-1'>/ {money(budget)}</span>}
       </p>
-      <div className='h-1.5 rounded-full bg-gray-100 overflow-hidden mt-3'>
-        <div className={`h-full ${over ? 'bg-brand' : 'bg-blue'}`} style={{ width: `${Math.min(100, pct)}%` }} />
-      </div>
+      {budget > 0 && (
+        <div className='h-1.5 rounded-full bg-gray-100 overflow-hidden mt-3'>
+          <div className={`h-full ${over ? 'bg-brand' : 'bg-blue'}`} style={{ width: `${Math.min(100, pct)}%` }} />
+        </div>
+      )}
       <p className={`font-mono text-[11px] mt-1.5 ${over ? 'text-brand' : 'text-zinc-500'}`}>
-        {over
-          ? `$${Math.abs(left).toLocaleString('en-CA')} over budget`
-          : `$${left.toLocaleString('en-CA')} left · ${spending.daysLeft} days to go`}
+        {budget <= 0
+          ? 'No budget planned for this month'
+          : over
+            ? `${money(-left)} over budget · ${daysLeft} days to go`
+            : `${money(left)} left · ${daysLeft} days to go`}
       </p>
-      <ul className='mt-auto pt-3 space-y-1'>
-        {spending.top.map((t) => (
-          <li key={t.category} className='flex justify-between font-mono text-[11px]'>
-            <span className='text-zinc-600'>{t.category}</span>
-            <span className='text-zinc-900 font-semibold'>${t.amount}</span>
-          </li>
-        ))}
-      </ul>
+      {live?.lastTransactionDate && (
+        <p className='font-mono text-[10px] text-zinc-500 mt-0.5'>
+          Last import: {formatDate(live.lastTransactionDate).replace(/, \d{4}$/, '')}
+        </p>
+      )}
+      {top.length > 0 && (
+        <ul className='mt-auto pt-3 space-y-1'>
+          {top.map((t) => (
+            <li key={t.category} className='flex justify-between gap-2 font-mono text-[11px]'>
+              <span className='text-zinc-600 truncate'>{t.category}</span>
+              <span className='text-zinc-900 font-semibold shrink-0'>{money(t.amount)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
     </Card>
   );
 }
@@ -1204,10 +1229,12 @@ export function DashboardClient({
   userName,
   userEmail,
   traffic,
+  spendingLive,
   data,
 }: {
   userName?: string | null;
   userEmail: string;
+  spendingLive: SpendingSummary | null;
   traffic: PortfolioTraffic | null;
   data: DashboardData;
 }) {
@@ -1301,7 +1328,7 @@ export function DashboardClient({
               <MoriCard email={userEmail} />
               <HabitCard />
               <NetWorthCard />
-              <SpendingCard />
+              <SpendingCard live={spendingLive} today={data.today.date} />
             </div>
 
             <div className='grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5'>
