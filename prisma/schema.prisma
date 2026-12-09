@@ -1,0 +1,47 @@
+// Private data for Mission Control (/dashboard). Single user: no user table.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// Free-form text blocks, keyed by name (e.g. "scratchpad").
+model Note {
+  id        String   @id
+  content   String   @default("")
+  updatedAt DateTime @updatedAt
+}
+
+// Focus board. lane: today | week | later. Done tasks keep their lane.
+model Task {
+  id        String    @id
+  text      String
+  lane      String
+  movedAt   DateTime  @default(now()) // order inside a lane
+  doneAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([doneAt])
+}
+
+// Life admin deadlines. repeatYears: renewing moves the date forward.
+model Deadline {
+  id          String   @id
+  label       String
+  detail      String   @default("")
+  dueDate     DateTime @db.Date
+  repeatYears Int?
+  createdAt   DateTime @default(now())
+}
+
+// Daily practice check-ins: one row per practice per day (Ottawa date).
+model CheckIn {
+  practiceId String
+  day        DateTime @db.Date
+  createdAt  DateTime @default(now())
+
+  @@id([practiceId, day])
+}

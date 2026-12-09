@@ -3,6 +3,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { ShieldAlert, ArrowLeft } from 'lucide-react';
 import { auth, signOut } from '@/auth';
+import { connection } from 'next/server';
 
 export const metadata = {
   title: 'Access Restricted | Francis Kodama',
@@ -12,6 +13,8 @@ export const metadata = {
 export const instant = false;
 
 export default async function UnauthorizedPage() {
+  // Session reading uses crypto: render per request, not at prerender.
+  await connection();
   const session = await auth();
 
   return (

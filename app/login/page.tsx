@@ -4,6 +4,7 @@ import Image from 'next/image';
 import { Lock, ArrowLeft } from 'lucide-react';
 import { GoogleSignInButton } from '@/components/GoogleSignInButton';
 import { auth } from '@/auth';
+import { connection } from 'next/server';
 import { redirect } from 'next/navigation';
 
 export const metadata = {
@@ -14,6 +15,8 @@ export const metadata = {
 export const instant = false;
 
 export default async function LoginPage() {
+  // Session reading uses crypto: render per request, not at prerender.
+  await connection();
   const session = await auth();
 
   // If already logged in, redirect directly to dashboard

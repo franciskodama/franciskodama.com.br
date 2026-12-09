@@ -1,17 +1,15 @@
 import React from 'react';
 
-export function BrazilFlagCircle({ className = 'w-full h-full' }: { className?: string }) {
+export function BrazilFlag({ className = 'w-full h-full' }: { className?: string }) {
   return (
     <svg
-      viewBox="-1800 -1800 3600 3600"
+      viewBox="-2100 -1470 4200 2940"
+      preserveAspectRatio="xMidYMid slice"
       className={className}
       xmlns="http://www.w3.org/2000/svg"
       aria-label="Brazilian Flag"
     >
       <defs>
-        <clipPath id="circle_clip_brazil">
-          <circle cx="0" cy="0" r="1800" />
-        </clipPath>
 
         <clipPath id="br_B">
           <circle r="735" />
@@ -83,9 +81,9 @@ export function BrazilFlagCircle({ className = 'w-full h-full' }: { className?: 
         />
       </defs>
 
-      <g clipPath="url(#circle_clip_brazil)">
-        {/* Green circle base */}
-        <circle cx="0" cy="0" r="1800" fill="#009440" />
+      <g>
+        {/* Green field */}
+        <rect x="-2100" y="-1470" width="4200" height="2940" fill="#009440" />
 
         {/* Yellow rhombus */}
         <path d="M -1743,0 0,1113 1743,0 0,-1113 Z" fill="#ffcb00" />

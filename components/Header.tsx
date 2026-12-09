@@ -4,8 +4,11 @@ import Image from 'next/image';
 import { SlidersHorizontal } from 'lucide-react';
 import { AuthButton } from './AuthButton';
 import { auth } from '@/auth';
+import { connection } from 'next/server';
 
 export async function Header() {
+  // Session reading uses crypto: render per request, not at prerender.
+  await connection();
   const session = await auth();
 
   return (
