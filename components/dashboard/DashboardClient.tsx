@@ -1213,19 +1213,31 @@ export function DashboardClient({
 }) {
   const firstName = userName?.split(' ')[0] ?? 'Francis';
   const [saveError, setSaveError] = useState(false);
+  // Saves run in the background; the database can take a moment to wake up.
+  // Track them so the header shows "Saving..." and leaving the page warns first.
+  const [pending, setPending] = useState(0);
 
   const persist = useCallback<Persist>(
     (fn, onDone) => {
       if (!data.live) return;
+      setPending((n) => n + 1);
       fn()
         .then((result) => onDone?.(result))
         .catch((err) => {
           console.error('[dashboard] save failed', err);
           setSaveError(true);
-        });
+        })
+        .finally(() => setPending((n) => n - 1));
     },
     [data.live]
   );
+
+  useEffect(() => {
+    if (pending === 0) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [pending]);
 
   return (
     <PersistContext.Provider value={persist}>
@@ -1237,6 +1249,18 @@ export function DashboardClient({
             </Link>
           </div>
           <div className='flex items-center gap-2 sm:gap-3'>
+            {data.live && (
+              <span
+                role='status'
+                aria-live='polite'
+                className={`flex items-center gap-1 font-mono text-[11px] transition-opacity ${
+                  pending > 0 ? 'text-zinc-500 opacity-100' : 'opacity-0'
+                }`}
+              >
+                <RefreshCw className='w-3 h-3 animate-spin' />
+                {pending > 0 ? 'Saving...' : ''}
+              </span>
+            )}
             <LinkMenu label='Links' icon={<Link2 className='w-3.5 h-3.5' />} groups={linkGroups} />
             <button
               onClick={() => signOut({ callbackUrl: '/' })}
