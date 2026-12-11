@@ -279,6 +279,11 @@ function LiveMoriCard({ email, initial }: { email: string; initial: MoriSummary 
         Last check-in: <span className='text-zinc-900 font-semibold'>{lastLabel}</span>
       </p>
       <p className={`font-mono text-xs mt-0.5 ${state.status === 'TRIGGERED' ? 'text-red-700' : 'text-zinc-500'}`}>{nextLabel}</p>
+      {state.remindersFailing && (
+        <p className='font-mono text-xs mt-1 text-red-700 font-semibold'>
+          Reminder emails are failing: check Mori&apos;s Resend key and sender domain
+        </p>
+      )}
       <div className='mt-auto pt-4 flex flex-wrap items-center justify-between gap-2'>
         <span className='font-mono text-[11px] text-zinc-500 whitespace-nowrap'>
           {error ? (
