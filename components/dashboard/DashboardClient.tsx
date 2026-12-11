@@ -55,6 +55,7 @@ import type { LinkGroup } from './mockData';
 import type { PortfolioTraffic } from '@/lib/portfolio-traffic';
 import type { SpendingSummary } from '@/lib/monkey-business';
 import type { NetWorthSummary } from '@/lib/trezo';
+import type { HabitSummary } from '@/lib/handyforme';
 import {
   LANES,
   PRACTICES,
@@ -259,7 +260,10 @@ function MoriCard({ email }: { email: string }) {
   );
 }
 
-function HabitCard() {
+const DAY_MS = 1000 * 60 * 60 * 24;
+
+function HabitCard({ live }: { live: HabitSummary[] | null }) {
+  if (live) return <LiveHabitCard habits={live} />;
   const pct = Math.min(100, Math.round((habit.days / habit.best) * 100));
   return (
     <Card title='Consistency' icon={<Flame className='w-4 h-4 text-yellow' />} source='handyfor.me' mock>
@@ -273,6 +277,52 @@ function HabitCard() {
           Since {habit.since} · Best: {habit.best} days ({habit.best - habit.days} to beat it)
         </p>
       </div>
+    </Card>
+  );
+}
+
+// Up to 3 habits from HandyFor.me, one row each: current streak vs best.
+function LiveHabitCard({ habits }: { habits: HabitSummary[] }) {
+  const [now] = useState(() => Date.now()); // fixed at mount, so render stays pure
+  return (
+    <Card title='Consistency' icon={<Flame className='w-4 h-4 text-yellow' />} source='handyfor.me'>
+      {habits.length === 0 ? (
+        <p className='font-mono text-xs text-zinc-500'>No habits tracked in HandyFor.me yet.</p>
+      ) : (
+        <ul className='space-y-3'>
+          {habits.map((h) => {
+            const started = new Date(h.streakStartedAt);
+            const days = Math.floor(Math.max(0, now - started.getTime()) / DAY_MS);
+            const best = Math.max(days, h.bestPastDays);
+            const isBest = days >= h.bestPastDays && h.resets > 0;
+            const pct = best ? Math.min(100, Math.round((days / best) * 100)) : 100;
+            return (
+              <li key={h.id}>
+                <div className='flex items-baseline justify-between gap-2'>
+                  <span className='font-mono text-xs text-zinc-700 truncate' title={h.name}>
+                    {h.name}
+                  </span>
+                  <span className='font-mono text-xl font-bold text-zinc-950 tabular-nums shrink-0'>
+                    {days}
+                    <span className='text-[10px] text-zinc-500 font-medium ml-0.5'>d</span>
+                  </span>
+                </div>
+                <div className='h-1.5 rounded-full bg-gray-100 overflow-hidden mt-1'>
+                  <div className='h-full' style={{ width: `${pct}%`, backgroundColor: h.color ?? undefined }} />
+                </div>
+                <p className='font-mono text-[10px] text-zinc-500 mt-1'>
+                  Since {started.toLocaleDateString('en-CA', { month: 'short', day: 'numeric', timeZone: 'America/Toronto', ...(started.getFullYear() === new Date(now).getFullYear() ? {} : { year: 'numeric' }) })}
+                  {h.resets === 0
+                    ? ' · no resets yet'
+                    : isBest
+                      ? ' · personal best'
+                      : ` · best ${best}d (${best - days} to beat it)`}
+                </p>
+              </li>
+            );
+          })}
+        </ul>
+      )}
     </Card>
   );
 }
@@ -1241,12 +1291,14 @@ export function DashboardClient({
   traffic,
   spendingLive,
   netWorthLive,
+  habitsLive,
   data,
 }: {
   userName?: string | null;
   userEmail: string;
   spendingLive: SpendingSummary | null;
   netWorthLive: NetWorthSummary | null;
+  habitsLive: HabitSummary[] | null;
   traffic: PortfolioTraffic | null;
   data: DashboardData;
 }) {
@@ -1338,7 +1390,7 @@ export function DashboardClient({
             {/* Row 1: at a glance (own grid, 4 across on wide screens) */}
             <div className='grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 sm:gap-5 mb-4 sm:mb-5'>
               <MoriCard email={userEmail} />
-              <HabitCard />
+              <HabitCard live={habitsLive} />
               <NetWorthCard live={netWorthLive} />
               <SpendingCard live={spendingLive} today={data.today.date} />
             </div>

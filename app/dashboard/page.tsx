@@ -7,6 +7,7 @@ import { getAdmin } from '@/lib/admin';
 import { getDashboardData } from '@/lib/dashboard-data';
 import { getSpending } from '@/lib/monkey-business';
 import { getNetWorth } from '@/lib/trezo';
+import { getHabits } from '@/lib/handyforme';
 
 export const metadata = {
   title: 'Mission Control | Francis Kodama',
@@ -30,11 +31,12 @@ export default async function DashboardPage() {
   }
 
   // Only fetched after the login check, so private data never loads for visitors.
-  const [traffic, data, spending, netWorthLive] = await Promise.all([
+  const [traffic, data, spending, netWorthLive, habitsLive] = await Promise.all([
     getPortfolioTraffic(),
     getDashboardData(),
     getSpending(),
     getNetWorth(),
+    getHabits(),
   ]);
 
   return (
@@ -44,6 +46,7 @@ export default async function DashboardPage() {
       traffic={traffic}
       spendingLive={spending}
       netWorthLive={netWorthLive}
+      habitsLive={habitsLive}
       data={data}
     />
   );
