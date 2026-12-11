@@ -11,6 +11,7 @@ export type MoriSummary = {
   lastCheckInAt: string | null; // ISO timestamp
   reminderAtDay: number;
   triggerAtDay: number;
+  remindersFailing?: boolean; // status lags the day count: reminder emails are not going out
 };
 
 export const MORI_TAG = 'monkey-mori';
