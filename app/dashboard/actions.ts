@@ -1,6 +1,8 @@
 'use server';
 
+import { updateTag } from 'next/cache';
 import { requireAdmin } from '@/lib/admin';
+import { MORI_TAG, postMoriCheckIn, type MoriSummary } from '@/lib/monkey-mori';
 import { getDb } from '@/lib/db';
 import { ottawaDate, toDbDate, fromDbDate } from '@/lib/dashboard-data';
 import { LANES, PRACTICES, addDays, addYears, type DeadlineItem, type Lane } from '@/lib/dashboard-shared';
@@ -109,4 +111,14 @@ export async function setCheckIn(practiceId: string, day: string, done: boolean)
   } else {
     await db.checkIn.deleteMany({ where: key });
   }
+}
+
+// ---------- monkey mori ----------
+
+export async function checkInMonkeyMori(): Promise<MoriSummary> {
+  await requireAdmin();
+  const result = await postMoriCheckIn();
+  if (!result) throw new Error('Monkey Mori is not connected');
+  updateTag(MORI_TAG);
+  return result;
 }
