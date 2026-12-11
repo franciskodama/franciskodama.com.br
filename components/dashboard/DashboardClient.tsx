@@ -54,6 +54,7 @@ import {
 import type { LinkGroup } from './mockData';
 import type { PortfolioTraffic } from '@/lib/portfolio-traffic';
 import type { SpendingSummary } from '@/lib/monkey-business';
+import type { NetWorthSummary } from '@/lib/trezo';
 import {
   LANES,
   PRACTICES,
@@ -276,20 +277,29 @@ function HabitCard() {
   );
 }
 
-function NetWorthCard() {
-  const up = netWorth.changeMonth >= 0;
+function NetWorthCard({ live }: { live: NetWorthSummary | null }) {
+  const isMock = !live;
+  const value = live ? live.value : netWorth.value;
+  const currency = live ? live.currency : netWorth.currency;
+  const change = live ? live.changeMonth : netWorth.changeMonth;
+  const changePct = live ? live.changeMonthPct : netWorth.changeMonthPct;
+  const history = live ? live.history.map((h) => h.value) : netWorth.history;
+  const up = change >= 0;
+  const whole = (n: number) => Math.round(Math.abs(n)).toLocaleString('en-CA');
   return (
-    <Card title='Net worth' icon={<Wallet className='w-4 h-4 text-emerald-700' />} source='trezo' mock>
+    <Card title='Net worth' icon={<Wallet className='w-4 h-4 text-emerald-700' />} source='trezo' mock={isMock}>
       <p className='font-mono text-3xl font-bold text-zinc-950 tracking-tight'>
-        ${netWorth.value.toLocaleString('en-CA')}
-        <span className='text-sm text-zinc-500 font-medium ml-1'>{netWorth.currency}</span>
+        ${whole(value)}
+        <span className='text-sm text-zinc-500 font-medium ml-1'>{currency}</span>
       </p>
       <p className={`font-mono text-xs mt-1 flex items-center gap-1 ${up ? 'text-emerald-700' : 'text-brand'}`}>
         {up ? <TrendingUp className='w-3.5 h-3.5' /> : <TrendingDown className='w-3.5 h-3.5' />}
-        {up ? '+' : ''}${netWorth.changeMonth.toLocaleString('en-CA')} ({netWorth.changeMonthPct}%) this month
+        {up ? '+' : '−'}${whole(change)} ({up ? '+' : '−'}{Math.abs(changePct)}%) this month
       </p>
-      <Sparkline values={netWorth.history} className='mt-auto pt-3 w-full h-12 text-emerald-600' />
-      <p className='font-mono text-[10px] text-zinc-500 mt-1'>Last 12 months</p>
+      {history.length > 1 && <Sparkline values={history} className='mt-auto pt-3 w-full h-12 text-emerald-600' />}
+      <p className='font-mono text-[10px] text-zinc-500 mt-1'>
+        Last 12 months{live ? ` · as of ${formatDate(live.asOf).replace(/, \d{4}$/, '')}` : ''}
+      </p>
     </Card>
   );
 }
@@ -1230,11 +1240,13 @@ export function DashboardClient({
   userEmail,
   traffic,
   spendingLive,
+  netWorthLive,
   data,
 }: {
   userName?: string | null;
   userEmail: string;
   spendingLive: SpendingSummary | null;
+  netWorthLive: NetWorthSummary | null;
   traffic: PortfolioTraffic | null;
   data: DashboardData;
 }) {
@@ -1327,7 +1339,7 @@ export function DashboardClient({
             <div className='grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 sm:gap-5 mb-4 sm:mb-5'>
               <MoriCard email={userEmail} />
               <HabitCard />
-              <NetWorthCard />
+              <NetWorthCard live={netWorthLive} />
               <SpendingCard live={spendingLive} today={data.today.date} />
             </div>
 
