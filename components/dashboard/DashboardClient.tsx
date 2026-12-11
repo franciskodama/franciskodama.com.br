@@ -56,6 +56,7 @@ import type { PortfolioTraffic } from '@/lib/portfolio-traffic';
 import type { SpendingSummary } from '@/lib/monkey-business';
 import type { NetWorthSummary } from '@/lib/trezo';
 import type { HabitSummary } from '@/lib/handyforme';
+import type { MoriSummary } from '@/lib/monkey-mori';
 import {
   LANES,
   PRACTICES,
@@ -75,6 +76,7 @@ import {
 } from '@/lib/dashboard-shared';
 import {
   addTask as addTaskAction,
+  checkInMonkeyMori,
   deleteDeadline as deleteDeadlineAction,
   deleteTask as deleteTaskAction,
   moveTask as moveTaskAction,
@@ -221,7 +223,84 @@ function MoriTestAlert({ email }: { email: string }) {
   );
 }
 
-function MoriCard({ email }: { email: string }) {
+function MoriCard({ email, live }: { email: string; live: MoriSummary | null }) {
+  if (live) return <LiveMoriCard email={email} initial={live} />;
+  return <MockMoriCard email={email} />;
+}
+
+const MORI_LOOK: Record<MoriSummary['status'], { label: string; dot: string; text: string }> = {
+  ACTIVE: { label: 'ACTIVE', dot: 'bg-emerald-500', text: 'text-emerald-700' },
+  REMINDER_1: { label: 'REMINDER SENT', dot: 'bg-amber-500', text: 'text-amber-700' },
+  REMINDER_2: { label: 'OVERDUE', dot: 'bg-orange-500', text: 'text-orange-700' },
+  TRIGGERED: { label: 'TRIGGERED', dot: 'bg-red-600', text: 'text-red-700' },
+};
+
+function LiveMoriCard({ email, initial }: { email: string; initial: MoriSummary }) {
+  const [state, setState] = useState(initial);
+  const [checking, setChecking] = useState(false);
+  const [error, setError] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
+
+  const last = state.lastCheckInAt ? new Date(state.lastCheckInAt) : null;
+  const days = last ? Math.floor(Math.max(0, now - last.getTime()) / DAY_MS) : null;
+  const look = MORI_LOOK[state.status];
+
+  const lastLabel = !last
+    ? 'never'
+    : days === 0
+      ? `Today, ${last.toLocaleTimeString('en-CA', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Toronto' })}`
+      : `${days} day${days === 1 ? '' : 's'} ago (${last.toLocaleDateString('en-CA', { month: 'short', day: 'numeric', timeZone: 'America/Toronto' })})`;
+
+  let nextLabel = '';
+  if (state.status === 'TRIGGERED') nextLabel = 'Switch triggered: your partner can read your private notes';
+  else if (days !== null && days < state.reminderAtDay) nextLabel = `Next reminder in ${state.reminderAtDay - days} days`;
+  else if (days !== null) nextLabel = `Triggers in ${Math.max(0, state.triggerAtDay - days)} days`;
+
+  const checkIn = async () => {
+    setChecking(true);
+    setError(false);
+    try {
+      setState(await checkInMonkeyMori());
+      setNow(Date.now());
+    } catch {
+      setError(true);
+    } finally {
+      setChecking(false);
+    }
+  };
+
+  return (
+    <Card title='Monkey Mori' icon={<Shield className='w-4 h-4 text-brand' />} source='monkey-mori' action={<MoriTestAlert email={email} />}>
+      <div className='flex items-center gap-2 mb-1'>
+        <span className={`w-2 h-2 rounded-full ${look.dot}`} />
+        <span className={`font-mono text-lg font-bold ${look.text}`}>{look.label}</span>
+      </div>
+      <p className='font-mono text-xs text-zinc-600'>
+        Last check-in: <span className='text-zinc-900 font-semibold'>{lastLabel}</span>
+      </p>
+      <p className={`font-mono text-xs mt-0.5 ${state.status === 'TRIGGERED' ? 'text-red-700' : 'text-zinc-500'}`}>{nextLabel}</p>
+      <div className='mt-auto pt-4 flex flex-wrap items-center justify-between gap-2'>
+        <span className='font-mono text-[11px] text-zinc-500 whitespace-nowrap'>
+          {error ? (
+            <span className='text-brand'>Check-in failed, try again</span>
+          ) : (
+            `Reminder day ${state.reminderAtDay} · trigger day ${state.triggerAtDay}`
+          )}
+        </span>
+        <button
+          onClick={checkIn}
+          disabled={checking}
+          className='rounded-full flex gap-1.5 items-center whitespace-nowrap bg-black hover:bg-brand py-2 px-4 text-white text-xs font-mono font-semibold transition-colors cursor-pointer disabled:opacity-50'
+        >
+          {checking ? <RefreshCw className='w-3.5 h-3.5 animate-spin' /> : <Shield className='w-3.5 h-3.5' />}
+          Check in
+        </button>
+      </div>
+    </Card>
+  );
+}
+
+function MockMoriCard({ email }: { email: string }) {
   const [checking, setChecking] = useState(false);
   const [last, setLast] = useState(mori.lastCheckIn);
 
@@ -1292,6 +1371,7 @@ export function DashboardClient({
   spendingLive,
   netWorthLive,
   habitsLive,
+  moriLive,
   data,
 }: {
   userName?: string | null;
@@ -1299,6 +1379,7 @@ export function DashboardClient({
   spendingLive: SpendingSummary | null;
   netWorthLive: NetWorthSummary | null;
   habitsLive: HabitSummary[] | null;
+  moriLive: MoriSummary | null;
   traffic: PortfolioTraffic | null;
   data: DashboardData;
 }) {
@@ -1389,7 +1470,7 @@ export function DashboardClient({
 
             {/* Row 1: at a glance (own grid, 4 across on wide screens) */}
             <div className='grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 sm:gap-5 mb-4 sm:mb-5'>
-              <MoriCard email={userEmail} />
+              <MoriCard email={userEmail} live={moriLive} />
               <HabitCard live={habitsLive} />
               <NetWorthCard live={netWorthLive} />
               <SpendingCard live={spendingLive} today={data.today.date} />
