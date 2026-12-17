@@ -473,7 +473,7 @@ function CalendarCard({ todayIndex, live }: { todayIndex: number; live: Calendar
                   <div
                     key={e.time + e.title}
                     className={`rounded-sm px-1.5 py-1 border-l-2 ${
-                      e.kind === 'influency' ? 'border-green-600 bg-green-50' : 'border-brand bg-red-50'
+                      e.kind === 'influency' ? 'border-green-600 bg-green-50' : e.kind === 'tomato' ? 'border-blue bg-blue-50' : 'border-brand bg-red-50'
                     }`}
                   >
                     <p className='font-mono text-[10px] text-zinc-500'>{e.time || 'All day'}</p>
@@ -489,7 +489,7 @@ function CalendarCard({ todayIndex, live }: { todayIndex: number; live: Calendar
       </div>
       <div className='flex flex-wrap gap-4 mt-3 font-mono text-[11px] text-zinc-500'>
         <span className='flex items-center gap-1.5'>
-          <span className='w-2.5 h-2.5 rounded-sm bg-brand' /> Events (Main Calendar)
+          <span className='w-2.5 h-2.5 rounded-sm bg-blue' /> Events (Main Calendar)
         </span>
         <span className='flex items-center gap-1.5'>
           <span className='w-2.5 h-2.5 rounded-sm bg-brand' /> To do
