@@ -489,10 +489,10 @@ function CalendarCard({ todayIndex, live }: { todayIndex: number; live: Calendar
       </div>
       <div className='flex flex-wrap gap-4 mt-3 font-mono text-[11px] text-zinc-500'>
         <span className='flex items-center gap-1.5'>
-          <span className='w-2.5 h-2.5 rounded-sm bg-brand' /> Tomato events
+          <span className='w-2.5 h-2.5 rounded-sm bg-brand' /> Events (Main Calendar)
         </span>
         <span className='flex items-center gap-1.5'>
-          <span className='w-2.5 h-2.5 rounded-sm bg-brand' /> Things to do
+          <span className='w-2.5 h-2.5 rounded-sm bg-brand' /> To do
         </span>
         <span className='flex items-center gap-1.5'>
           <span className='w-2.5 h-2.5 rounded-sm bg-green-600' /> InFluency (Silvia, Pnina, Monico)
