@@ -57,6 +57,7 @@ import type { SpendingSummary } from '@/lib/monkey-business';
 import type { NetWorthSummary } from '@/lib/trezo';
 import type { HabitSummary } from '@/lib/handyforme';
 import type { MoriSummary } from '@/lib/monkey-mori';
+import type { CalendarWeek } from '@/lib/calendar';
 import {
   LANES,
   PRACTICES,
@@ -438,18 +439,25 @@ function NetWorthCard({ live }: { live: NetWorthSummary | null }) {
   );
 }
 
-function CalendarCard({ todayIndex }: { todayIndex: number }) {
+const monthDay = (date: string) =>
+  new Date(`${date}T00:00:00Z`).toLocaleDateString('en-CA', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+
+function CalendarCard({ todayIndex, live }: { todayIndex: number; live: CalendarWeek | null }) {
+  const label = live ? `${monthDay(live.weekStart)} – ${monthDay(addDays(live.weekStart, 6))}` : weekLabel;
+  const items = live
+    ? live.events.map((e) => ({ ...e, day: daysBetween(live.weekStart, e.date) }))
+    : calendar;
   return (
     <Card
-      title={`This week · ${weekLabel}`}
+      title={`This week · ${label}`}
       icon={<CalendarDays className='w-4 h-4 text-blue' />}
       source='google calendar'
-      mock
+      mock={!live}
       className='lg:col-span-2'
     >
       <div className='grid grid-cols-1 sm:grid-cols-7 gap-2'>
         {DAYS.map((d, i) => {
-          const events = calendar.filter((e) => e.day === i);
+          const events = items.filter((e) => e.day === i);
           const isToday = i === todayIndex;
           return (
             <div
@@ -465,10 +473,10 @@ function CalendarCard({ todayIndex }: { todayIndex: number }) {
                   <div
                     key={e.time + e.title}
                     className={`rounded-sm px-1.5 py-1 border-l-2 ${
-                      e.kind === 'tomato' ? 'border-brand bg-red-50' : 'border-blue bg-blue-50'
+                      e.kind === 'influency' ? 'border-green-600 bg-green-50' : e.kind === 'tomato' ? 'border-blue bg-blue-50' : 'border-brand bg-red-50'
                     }`}
                   >
-                    <p className='font-mono text-[10px] text-zinc-500'>{e.time}</p>
+                    <p className='font-mono text-[10px] text-zinc-500'>{e.time || 'All day'}</p>
                     <p className='font-mono text-[11px] text-zinc-900 leading-tight'>
                       {e.kind === 'influency' ? e.host : e.title}
                     </p>
@@ -481,10 +489,13 @@ function CalendarCard({ todayIndex }: { todayIndex: number }) {
       </div>
       <div className='flex flex-wrap gap-4 mt-3 font-mono text-[11px] text-zinc-500'>
         <span className='flex items-center gap-1.5'>
-          <span className='w-2.5 h-2.5 rounded-sm bg-brand' /> Tomato events
+          <span className='w-2.5 h-2.5 rounded-sm bg-blue' /> Events (Main Calendar)
         </span>
         <span className='flex items-center gap-1.5'>
-          <span className='w-2.5 h-2.5 rounded-sm bg-blue' /> InFluency (Silvia, Pnina, Monico)
+          <span className='w-2.5 h-2.5 rounded-sm bg-brand' /> To do
+        </span>
+        <span className='flex items-center gap-1.5'>
+          <span className='w-2.5 h-2.5 rounded-sm bg-green-600' /> InFluency (Silvia, Pnina, Monico)
         </span>
       </div>
     </Card>
@@ -1377,6 +1388,7 @@ export function DashboardClient({
   netWorthLive,
   habitsLive,
   moriLive,
+  calendarLive,
   data,
 }: {
   userName?: string | null;
@@ -1385,6 +1397,7 @@ export function DashboardClient({
   netWorthLive: NetWorthSummary | null;
   habitsLive: HabitSummary[] | null;
   moriLive: MoriSummary | null;
+  calendarLive: CalendarWeek | null;
   traffic: PortfolioTraffic | null;
   data: DashboardData;
 }) {
@@ -1483,7 +1496,7 @@ export function DashboardClient({
 
             <div className='grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5'>
               {/* Row 2: this week + daily practice */}
-              <CalendarCard todayIndex={data.today.dayIndex} />
+              <CalendarCard todayIndex={data.today.dayIndex} live={calendarLive} />
               <PracticeCard initial={data.checkIns} today={data.today.date} />
 
               {/* Row 3: focus board + done this week */}
