@@ -10,6 +10,7 @@ import { getNetWorth } from '@/lib/trezo';
 import { getHabits } from '@/lib/handyforme';
 import { getMori } from '@/lib/monkey-mori';
 import { getCalendarWeek } from '@/lib/calendar';
+import { getEnglish } from '@/lib/english';
 
 export const metadata = {
   title: 'Mission Control | Francis Kodama',
@@ -33,7 +34,7 @@ export default async function DashboardPage() {
   }
 
   // Only fetched after the login check, so private data never loads for visitors.
-  const [traffic, data, spending, netWorthLive, habitsLive, moriLive, calendarLive] = await Promise.all([
+  const [traffic, data, spending, netWorthLive, habitsLive, moriLive, calendarLive, englishLive] = await Promise.all([
     getPortfolioTraffic(),
     getDashboardData(),
     getSpending(),
@@ -41,6 +42,7 @@ export default async function DashboardPage() {
     getHabits(),
     getMori(),
     getCalendarWeek(),
+    getEnglish(),
   ]);
 
   return (
@@ -53,6 +55,7 @@ export default async function DashboardPage() {
       habitsLive={habitsLive}
       moriLive={moriLive}
       calendarLive={calendarLive}
+      englishLive={englishLive}
       data={data}
     />
   );

@@ -58,6 +58,17 @@ import type { NetWorthSummary } from '@/lib/trezo';
 import type { HabitSummary } from '@/lib/handyforme';
 import type { MoriSummary } from '@/lib/monkey-mori';
 import type { CalendarWeek } from '@/lib/calendar';
+import type { EnglishSummary } from '@/lib/english';
+
+// "today, 14:32" or "Dec 15", Ottawa time.
+function syncedLabel(iso: string): string {
+  const tz = 'America/Toronto';
+  const d = new Date(iso);
+  const day = d.toLocaleDateString('en-CA', { timeZone: tz });
+  if (day === new Date().toLocaleDateString('en-CA', { timeZone: tz }))
+    return `today, ${d.toLocaleTimeString('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit' })}`;
+  return d.toLocaleDateString('en-CA', { timeZone: tz, month: 'short', day: 'numeric' });
+}
 import {
   LANES,
   PRACTICES,
@@ -645,14 +656,15 @@ function LinkMenu({
   );
 }
 
-function EnglishCard() {
-  const best = [...english.games].sort((a, b) => b.now - b.before - (a.now - a.before))[0];
+function EnglishCard({ live }: { live: EnglishSummary | null }) {
+  const data = live ?? english;
+  const best = [...data.games].sort((a, b) => b.now - b.before - (a.now - a.before))[0];
   return (
     <Card
       title='English progress'
       icon={<Languages className='w-4 h-4 text-blue' />}
       source='english-coach'
-      mock
+      mock={!live}
       action={
         <LinkMenu
           label='Cheat sheets'
@@ -663,19 +675,21 @@ function EnglishCard() {
       }
       className='lg:col-span-2'
     >
-      <div className='rounded-sm bg-emerald-50 border border-emerald-200 px-3.5 py-2.5 mb-4 flex items-center gap-2'>
-        <Trophy className='w-4 h-4 text-emerald-700 shrink-0' />
-        <p className='font-mono text-xs text-emerald-900'>
-          <span className='font-semibold'>{best.label}</span> went from {best.before}% to {best.now}% correct.
-          Biggest jump so far.
-        </p>
-      </div>
+      {best && best.now > best.before && (
+        <div className='rounded-sm bg-emerald-50 border border-emerald-200 px-3.5 py-2.5 mb-4 flex items-center gap-2'>
+          <Trophy className='w-4 h-4 text-emerald-700 shrink-0' />
+          <p className='font-mono text-xs text-emerald-900'>
+            <span className='font-semibold'>{best.label}</span> went from {best.before}% to {best.now}% correct.
+            Biggest jump so far.
+          </p>
+        </div>
+      )}
 
       <div className='grid grid-cols-3 gap-3 mb-5'>
         {[
-          { n: english.totalAnswers, l: 'answers' },
-          { n: english.daysPracticed, l: 'days practiced' },
-          { n: `${english.mistakesRetired}/${english.mistakesActive + english.mistakesRetired}`, l: 'real mistakes retired' },
+          { n: data.totalAnswers.toLocaleString('en-CA'), l: 'answers' },
+          { n: data.daysPracticed, l: 'days practiced' },
+          { n: `${data.mistakesRetired}/${data.mistakesActive + data.mistakesRetired}`, l: 'real mistakes retired' },
         ].map((s) => (
           <div key={s.l} className='rounded-sm bg-gray-50 border border-gray-100 p-3'>
             <p className='font-mono text-xl font-bold text-zinc-950'>{s.n}</p>
@@ -685,7 +699,7 @@ function EnglishCard() {
       </div>
 
       <ul className='space-y-3'>
-        {english.games.map((g) => {
+        {data.games.map((g) => {
           const delta = g.now - g.before;
           const sheet = cheatSheets.find((s) => s.gameId === g.id);
           return (
@@ -722,7 +736,10 @@ function EnglishCard() {
           );
         })}
       </ul>
-      <p className='font-mono text-[10px] text-zinc-500 mt-3'>Grey: first half of your answers · Blue: recent half</p>
+      <p className='font-mono text-[10px] text-zinc-500 mt-3'>
+        Grey: first half of your answers · Blue: recent half
+        {live && <> · Synced {syncedLabel(live.syncedAt)}</>}
+      </p>
     </Card>
   );
 }
@@ -1389,6 +1406,7 @@ export function DashboardClient({
   habitsLive,
   moriLive,
   calendarLive,
+  englishLive,
   data,
 }: {
   userName?: string | null;
@@ -1398,6 +1416,7 @@ export function DashboardClient({
   habitsLive: HabitSummary[] | null;
   moriLive: MoriSummary | null;
   calendarLive: CalendarWeek | null;
+  englishLive: EnglishSummary | null;
   traffic: PortfolioTraffic | null;
   data: DashboardData;
 }) {
@@ -1503,7 +1522,7 @@ export function DashboardClient({
               <FocusSection initial={data.tasks} today={data.today} />
 
               {/* Row 4: English + admin */}
-              <EnglishCard />
+              <EnglishCard live={englishLive} />
               <DeadlinesCard initial={data.deadlines} today={data.today.date} />
 
               {/* Row 5: portfolio traffic + scratchpad */}
