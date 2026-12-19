@@ -12,6 +12,7 @@ export type MoriSummary = {
   reminderAtDay: number;
   triggerAtDay: number;
   remindersFailing?: boolean; // status lags the day count: reminder emails are not going out
+  lastCronRun?: { at: string; ok: boolean; failed: number } | null; // daily job, 00:00 UTC
 };
 
 export const MORI_TAG = 'monkey-mori';
