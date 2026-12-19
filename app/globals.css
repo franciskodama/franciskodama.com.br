@@ -27,3 +27,41 @@ body {
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
 }
+
+/* Dashboard breakpoint for Francis's left monitor (3360 px wide). */
+@theme {
+  --breakpoint-wall: 150rem; /* 2400px */
+}
+
+/* Wall layout: every dashboard card on one screen, 6 columns.
+   The two card groups dissolve (display: contents) so their cards
+   sit directly in this grid, placed by their data-slot name. */
+@media (width >= 150rem) {
+  .dash-wall {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    grid-template-areas:
+      'mori habits networth spending practice done'
+      'calendar calendar calendar focus focus focus'
+      'english english traffic traffic admin scratchpad';
+    gap: 1.25rem;
+  }
+  .dash-wall > .dash-group {
+    display: contents;
+  }
+  .dash-wall [data-slot] {
+    grid-column: auto;
+  }
+  .dash-wall [data-slot='mori'] { grid-area: mori; }
+  .dash-wall [data-slot='habits'] { grid-area: habits; }
+  .dash-wall [data-slot='networth'] { grid-area: networth; }
+  .dash-wall [data-slot='spending'] { grid-area: spending; }
+  .dash-wall [data-slot='practice'] { grid-area: practice; }
+  .dash-wall [data-slot='done'] { grid-area: done; }
+  .dash-wall [data-slot='calendar'] { grid-area: calendar; }
+  .dash-wall [data-slot='focus'] { grid-area: focus; }
+  .dash-wall [data-slot='english'] { grid-area: english; }
+  .dash-wall [data-slot='traffic'] { grid-area: traffic; }
+  .dash-wall [data-slot='admin'] { grid-area: admin; }
+  .dash-wall [data-slot='scratchpad'] { grid-area: scratchpad; }
+}

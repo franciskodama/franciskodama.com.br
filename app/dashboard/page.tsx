@@ -1,6 +1,7 @@
 import { auth } from '@/auth';
 import { connection } from 'next/server';
 import { redirect } from 'next/navigation';
+import { cookies } from 'next/headers';
 import { DashboardClient } from '@/components/dashboard/DashboardClient';
 import { getPortfolioTraffic } from '@/lib/portfolio-traffic';
 import { getAdmin } from '@/lib/admin';
@@ -33,6 +34,9 @@ export default async function DashboardPage() {
     redirect('/unauthorized');
   }
 
+  // "Hide values" toggle, remembered per browser (set by DashboardClient).
+  const hideValues = (await cookies()).get('dash-hide-values')?.value === '1';
+
   // Only fetched after the login check, so private data never loads for visitors.
   const [traffic, data, spending, netWorthLive, habitsLive, moriLive, calendarLive, englishLive] = await Promise.all([
     getPortfolioTraffic(),
@@ -56,6 +60,7 @@ export default async function DashboardPage() {
       moriLive={moriLive}
       calendarLive={calendarLive}
       englishLive={englishLive}
+      hideValues={hideValues}
       data={data}
     />
   );

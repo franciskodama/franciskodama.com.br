@@ -18,6 +18,8 @@ import {
   CloudSun,
   Copy,
   ExternalLink,
+  Eye,
+  EyeOff,
   Flame,
   Globe,
   Languages,
@@ -102,6 +104,14 @@ import {
 // Runs a Server Action when the database is connected; a no-op on mock data.
 type Persist = <T>(fn: () => Promise<T>, onDone?: (result: T) => void) => void;
 const PersistContext = createContext<Persist>(() => {});
+
+// "Hide values" toggle in the top bar: masks private numbers (habit names,
+// net worth, spending amounts). Remembered in a cookie so the server renders
+// the page already hidden, with no flash of real values on reload.
+const HIDE_VALUES_COOKIE = 'dash-hide-values';
+const HideContext = createContext(false);
+const useHidden = () => useContext(HideContext);
+const MASK = '••••••';
 const usePersist = () => useContext(PersistContext);
 
 const newId = () => crypto.randomUUID();
@@ -117,18 +127,23 @@ function Card({
   action,
   className = '',
   mock = false,
+  slot,
   children,
 }: {
   title: string;
   icon: React.ReactNode;
   source: string;
+  slot?: string; // placement name for the wall layout (globals.css)
   action?: React.ReactNode;
   className?: string;
   mock?: boolean;
   children: React.ReactNode;
 }) {
   return (
-    <section className={`border border-gray-200 rounded-sm bg-white p-5 sm:p-6 shadow-xs flex flex-col ${className}`}>
+    <section
+      data-slot={slot}
+      className={`border border-gray-200 rounded-sm bg-white p-5 sm:p-6 shadow-xs flex flex-col ${className}`}
+    >
       <header className='flex items-center justify-between gap-3 mb-4'>
         <h2 className='font-mono text-sm font-bold text-zinc-900 flex items-center gap-2'>
           {icon}
@@ -282,7 +297,7 @@ function LiveMoriCard({ email, initial }: { email: string; initial: MoriSummary 
   };
 
   return (
-    <Card title='Monkey Mori' icon={<Shield className='w-4 h-4 text-brand' />} source='monkey-mori' action={<MoriTestAlert email={email} />}>
+    <Card slot='mori' title='Monkey Mori' icon={<Shield className='w-4 h-4 text-brand' />} source='monkey-mori' action={<MoriTestAlert email={email} />}>
       <div className='flex items-center gap-2 mb-1'>
         <span className={`w-2 h-2 rounded-full ${look.dot}`} />
         <span className={`font-mono text-lg font-bold ${look.text}`}>{look.label}</span>
@@ -330,7 +345,7 @@ function MockMoriCard({ email }: { email: string }) {
   };
 
   return (
-    <Card title='Monkey Mori' icon={<Shield className='w-4 h-4 text-brand' />} source='monkey-mori' mock action={<MoriTestAlert email={email} />}>
+    <Card slot='mori' title='Monkey Mori' icon={<Shield className='w-4 h-4 text-brand' />} source='monkey-mori' mock action={<MoriTestAlert email={email} />}>
       <div className='flex items-center gap-2 mb-1'>
         <span className='w-2 h-2 rounded-full bg-emerald-500' />
         <span className='font-mono text-lg font-bold text-emerald-700'>{mori.status}</span>
@@ -359,11 +374,12 @@ function MockMoriCard({ email }: { email: string }) {
 const DAY_MS = 1000 * 60 * 60 * 24;
 
 function HabitCard({ live }: { live: HabitSummary[] | null }) {
+  const hidden = useHidden();
   if (live) return <LiveHabitCard habits={live} />;
   const pct = Math.min(100, Math.round((habit.days / habit.best) * 100));
   return (
-    <Card title='Consistency' icon={<Flame className='w-4 h-4 text-yellow' />} source='handyfor.me' mock>
-      <p className='font-mono text-xs text-zinc-500'>{habit.label}</p>
+    <Card slot='habits' title='Consistency' icon={<Flame className='w-4 h-4 text-yellow' />} source='handyfor.me' mock>
+      <p className='font-mono text-xs text-zinc-500'>{hidden ? MASK : habit.label}</p>
       <p className='font-mono text-5xl font-bold text-zinc-950 tracking-tight mt-1'>{habit.days}</p>
       <div className='mt-auto pt-4'>
         <div className='h-1.5 rounded-full bg-gray-100 overflow-hidden'>
@@ -379,9 +395,10 @@ function HabitCard({ live }: { live: HabitSummary[] | null }) {
 
 // Up to 3 habits from HandyFor.me, one row each: current streak vs best.
 function LiveHabitCard({ habits }: { habits: HabitSummary[] }) {
+  const hidden = useHidden();
   const [now] = useState(() => Date.now()); // fixed at mount, so render stays pure
   return (
-    <Card title='Consistency' icon={<Flame className='w-4 h-4 text-yellow' />} source='handyfor.me'>
+    <Card slot='habits' title='Consistency' icon={<Flame className='w-4 h-4 text-yellow' />} source='handyfor.me'>
       {habits.length === 0 ? (
         <p className='font-mono text-xs text-zinc-500'>No habits tracked in HandyFor.me yet.</p>
       ) : (
@@ -395,8 +412,8 @@ function LiveHabitCard({ habits }: { habits: HabitSummary[] }) {
             return (
               <li key={h.id}>
                 <div className='flex items-baseline justify-between gap-2'>
-                  <span className='font-mono text-xs text-zinc-700 truncate' title={h.name}>
-                    {h.name}
+                  <span className='font-mono text-xs text-zinc-700 truncate' title={hidden ? undefined : h.name}>
+                    {hidden ? MASK : h.name}
                   </span>
                   <span className='font-mono text-xl font-bold text-zinc-950 tabular-nums shrink-0'>
                     {days}
@@ -432,8 +449,24 @@ function NetWorthCard({ live }: { live: NetWorthSummary | null }) {
   const history = live ? live.history.map((h) => h.value) : netWorth.history;
   const up = change >= 0;
   const whole = (n: number) => Math.round(Math.abs(n)).toLocaleString('en-CA');
+  const hidden = useHidden();
+  if (hidden) {
+    return (
+      <Card slot='networth' title='Net worth' icon={<Wallet className='w-4 h-4 text-emerald-700' />} source='trezo' mock={isMock}>
+        <p className='font-mono text-3xl font-bold text-zinc-300 tracking-tight'>
+          {'$' + MASK}
+          <span className='text-sm font-medium ml-1'>{currency}</span>
+        </p>
+        <p className='font-mono text-xs mt-1 text-zinc-400'>{MASK} this month</p>
+        <div className='mt-auto pt-3 h-12 flex items-center justify-center font-mono text-[10px] text-zinc-400'>
+          <EyeOff className='w-3.5 h-3.5 mr-1' /> Hidden
+        </div>
+        <p className='font-mono text-[10px] text-zinc-500 mt-1'>Last 12 months</p>
+      </Card>
+    );
+  }
   return (
-    <Card title='Net worth' icon={<Wallet className='w-4 h-4 text-emerald-700' />} source='trezo' mock={isMock}>
+    <Card slot='networth' title='Net worth' icon={<Wallet className='w-4 h-4 text-emerald-700' />} source='trezo' mock={isMock}>
       <p className='font-mono text-3xl font-bold text-zinc-950 tracking-tight'>
         ${whole(value)}
         <span className='text-sm text-zinc-500 font-medium ml-1'>{currency}</span>
@@ -459,7 +492,7 @@ function CalendarCard({ todayIndex, live }: { todayIndex: number; live: Calendar
     ? live.events.map((e) => ({ ...e, day: daysBetween(live.weekStart, e.date) }))
     : calendar;
   return (
-    <Card
+    <Card slot='calendar'
       title={`This week · ${label}`}
       icon={<CalendarDays className='w-4 h-4 text-blue' />}
       source='google calendar'
@@ -528,7 +561,7 @@ function PracticeCard({ initial, today }: { initial: Record<string, string[]>; t
   };
 
   return (
-    <Card title='Daily practice' icon={<Target className='w-4 h-4 text-brand' />} source='check-ins'>
+    <Card slot='practice' title='Daily practice' icon={<Target className='w-4 h-4 text-brand' />} source='check-ins'>
       <ul className='space-y-3'>
         {PRACTICES.map((p) => {
           const { last7, streak, best } = practiceStats(checkIns[p.id] ?? [], today);
@@ -660,7 +693,7 @@ function EnglishCard({ live }: { live: EnglishSummary | null }) {
   const data = live ?? english;
   const best = [...data.games].sort((a, b) => b.now - b.before - (a.now - a.before))[0];
   return (
-    <Card
+    <Card slot='english'
       title='English progress'
       icon={<Languages className='w-4 h-4 text-blue' />}
       source='english-coach'
@@ -817,7 +850,7 @@ function FocusSection({ initial, today }: { initial: BoardTask[]; today: TodayIn
 
   return (
     <>
-      <Card
+      <Card slot='focus'
         title={`Focus board · Week ${today.isoWeek}`}
         icon={<Target className='w-4 h-4 text-brand' />}
         source='private db'
@@ -920,7 +953,7 @@ function FocusSection({ initial, today }: { initial: BoardTask[]; today: TodayIn
 
 function DoneCard({ done, onUndo }: { done: BoardTask[]; onUndo: (id: string) => void }) {
   return (
-    <Card title='Done this week' icon={<Trophy className='w-4 h-4 text-emerald-700' />} source={`${done.length} wins`}>
+    <Card slot='done' title='Done this week' icon={<Trophy className='w-4 h-4 text-emerald-700' />} source={`${done.length} wins`}>
       {done.length === 0 ? (
         <p className='font-mono text-[11px] text-zinc-500'>Check a task on the board and it lands here.</p>
       ) : (
@@ -1070,7 +1103,7 @@ function DeadlinesCard({ initial, today }: { initial: DeadlineItem[]; today: str
     );
 
   return (
-    <Card
+    <Card slot='admin'
       title='Life admin'
       icon={<CalendarDays className='w-4 h-4 text-zinc-500' />}
       source='private db'
@@ -1159,12 +1192,14 @@ function SpendingCard({ live, today }: { live: SpendingSummary | null; today: st
   const pct = budget > 0 ? Math.round((spent / budget) * 100) : 0;
   const left = budget - spent;
   const over = budget > 0 && left < 0;
+  const hidden = useHidden();
+  const amount = (n: number) => (hidden ? '$' + MASK : money(n));
   return (
-    <Card title='Spending' icon={<Receipt className='w-4 h-4 text-blue' />} source='monkey business' mock={isMock}>
+    <Card slot='spending' title='Spending' icon={<Receipt className='w-4 h-4 text-blue' />} source='monkey business' mock={isMock}>
       <p className='font-mono text-xs text-zinc-500'>{monthName}</p>
       <p className='font-mono text-3xl font-bold text-zinc-950 tracking-tight mt-1'>
-        {money(spent)}
-        {budget > 0 && <span className='text-sm text-zinc-500 font-medium ml-1'>/ {money(budget)}</span>}
+        {amount(spent)}
+        {budget > 0 && <span className='text-sm text-zinc-500 font-medium ml-1'>/ {amount(budget)}</span>}
       </p>
       {budget > 0 && (
         <div className='h-1.5 rounded-full bg-gray-100 overflow-hidden mt-3'>
@@ -1175,8 +1210,8 @@ function SpendingCard({ live, today }: { live: SpendingSummary | null; today: st
         {budget <= 0
           ? 'No budget planned for this month'
           : over
-            ? `${money(-left)} over budget · ${daysLeft} days to go`
-            : `${money(left)} left · ${daysLeft} days to go`}
+            ? `${amount(-left)} over budget · ${daysLeft} days to go`
+            : `${amount(left)} left · ${daysLeft} days to go`}
       </p>
       {live?.lastTransactionDate && (
         <p className='font-mono text-[10px] text-zinc-500 mt-0.5'>
@@ -1188,7 +1223,7 @@ function SpendingCard({ live, today }: { live: SpendingSummary | null; today: st
           {top.map((t) => (
             <li key={t.category} className='flex justify-between gap-2 font-mono text-[11px]'>
               <span className='text-zinc-600 truncate'>{t.category}</span>
-              <span className='text-zinc-900 font-semibold shrink-0'>{money(t.amount)}</span>
+              <span className='text-zinc-900 font-semibold shrink-0'>{amount(t.amount)}</span>
             </li>
           ))}
         </ul>
@@ -1229,7 +1264,7 @@ function ScratchpadCard({ initial, live }: { initial: string; live: boolean }) {
   }, [flush]);
 
   return (
-    <Card
+    <Card slot='scratchpad'
       title='Scratchpad'
       icon={<StickyNote className='w-4 h-4 text-zinc-500' />}
       source={!live ? 'not saved (mock)' : status === 'saved' ? 'saved' : 'saving...'}
@@ -1301,7 +1336,7 @@ function TrafficCard({ data }: { data: PortfolioTraffic | null }) {
 
   if (!data) {
     return (
-      <Card title={title} icon={icon} source='google analytics' className='lg:col-span-2'>
+      <Card slot='traffic' title={title} icon={icon} source='google analytics' className='lg:col-span-2'>
         <div className='flex-1 rounded-sm border border-dashed border-gray-200 bg-gray-50 p-6 flex flex-col items-center justify-center text-center gap-1.5'>
           <p className='font-mono text-xs font-semibold text-zinc-700'>Not connected yet</p>
           <p className='font-mono text-[11px] text-zinc-500 max-w-sm'>
@@ -1317,7 +1352,7 @@ function TrafficCard({ data }: { data: PortfolioTraffic | null }) {
   const maxViews = Math.max(1, ...data.topPages.map((p) => p.views));
 
   return (
-    <Card title={title} icon={icon} source='google analytics · 7 days' className='lg:col-span-2'>
+    <Card slot='traffic' title={title} icon={icon} source='google analytics · 7 days' className='lg:col-span-2'>
       <div className='grid grid-cols-1 sm:grid-cols-3 gap-5'>
         {/* Visitors */}
         <div>
@@ -1407,6 +1442,7 @@ export function DashboardClient({
   moriLive,
   calendarLive,
   englishLive,
+  hideValues = false,
   data,
 }: {
   userName?: string | null;
@@ -1417,6 +1453,7 @@ export function DashboardClient({
   moriLive: MoriSummary | null;
   calendarLive: CalendarWeek | null;
   englishLive: EnglishSummary | null;
+  hideValues?: boolean;
   traffic: PortfolioTraffic | null;
   data: DashboardData;
 }) {
@@ -1448,8 +1485,18 @@ export function DashboardClient({
     return () => window.removeEventListener('beforeunload', warn);
   }, [pending]);
 
+  const [hidden, setHidden] = useState(hideValues);
+  const toggleHidden = () => {
+    const next = !hidden;
+    setHidden(next);
+    document.cookie = next
+      ? `${HIDE_VALUES_COOKIE}=1; path=/; max-age=31536000; samesite=lax`
+      : `${HIDE_VALUES_COOKIE}=; path=/; max-age=0; samesite=lax`;
+  };
+
   return (
     <PersistContext.Provider value={persist}>
+      <HideContext.Provider value={hidden}>
       <div className='min-h-screen bg-gray-50 text-zinc-900 flex flex-col font-sans'>
         <header className='sticky top-0 z-40 border-b border-gray-100 bg-white/90 backdrop-blur-md px-4 sm:px-8 py-3.5 flex items-center justify-between gap-3'>
           <div className='flex items-center gap-4'>
@@ -1470,6 +1517,17 @@ export function DashboardClient({
                 {pending > 0 ? 'Saving...' : ''}
               </span>
             )}
+            <button
+              onClick={toggleHidden}
+              aria-pressed={hidden}
+              aria-label={hidden ? 'Show values' : 'Hide values'}
+              title={hidden ? 'Show values' : 'Hide values'}
+              className={`flex items-center justify-center w-7 h-7 rounded-full border bg-white transition-colors cursor-pointer ${
+                hidden ? 'border-black text-black' : 'border-gray-200 text-zinc-700 hover:border-black hover:text-black'
+              }`}
+            >
+              {hidden ? <EyeOff className='w-3.5 h-3.5' /> : <Eye className='w-3.5 h-3.5' />}
+            </button>
             <LinkMenu label='Links' icon={<Link2 className='w-3.5 h-3.5' />} groups={linkGroups} />
             <button
               onClick={() => signOut({ callbackUrl: '/' })}
@@ -1494,7 +1552,7 @@ export function DashboardClient({
         )}
 
         <main className='flex-1 py-8 sm:py-12'>
-          <div className='container mx-auto px-4 sm:px-6 max-w-6xl'>
+          <div className='mx-auto px-4 sm:px-6 max-w-6xl 2xl:max-w-[100rem] wall:max-w-none wall:px-10 wall:[zoom:1.5]'>
             <div className='mb-8 flex flex-wrap items-end justify-between gap-x-6 gap-y-3'>
               <div>
                 <p className='font-mono text-xs text-zinc-600 uppercase tracking-wider'>{data.today.label}</p>
@@ -1506,14 +1564,15 @@ export function DashboardClient({
             </div>
 
             {/* Row 1: at a glance (own grid, 4 across on wide screens) */}
-            <div className='grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 sm:gap-5 mb-4 sm:mb-5'>
+            <div className='dash-wall'>
+            <div className='dash-group grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 sm:gap-5 mb-4 sm:mb-5'>
               <MoriCard email={userEmail} live={moriLive} />
               <HabitCard live={habitsLive} />
               <NetWorthCard live={netWorthLive} />
               <SpendingCard live={spendingLive} today={data.today.date} />
             </div>
 
-            <div className='grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5'>
+            <div className='dash-group grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5'>
               {/* Row 2: this week + daily practice */}
               <CalendarCard todayIndex={data.today.dayIndex} live={calendarLive} />
               <PracticeCard initial={data.checkIns} today={data.today.date} />
@@ -1529,6 +1588,7 @@ export function DashboardClient({
               <TrafficCard data={traffic} />
               <ScratchpadCard initial={data.scratchpad} live={data.live} />
             </div>
+            </div>
           </div>
         </main>
 
@@ -1536,6 +1596,7 @@ export function DashboardClient({
           Mission Control · franciskodama.com.br
         </footer>
       </div>
+      </HideContext.Provider>
     </PersistContext.Provider>
   );
 }
