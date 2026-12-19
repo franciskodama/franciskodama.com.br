@@ -7,7 +7,7 @@ import { cacheLife, cacheTag } from 'next/cache';
 // (DASHBOARD_API_KEY on the Monkey Mori side) and never reaches the browser.
 
 export type MoriSummary = {
-  status: 'ACTIVE' | 'REMINDER_1' | 'REMINDER_2' | 'TRIGGERED';
+  status: 'ACTIVE' | 'REMINDER_1' | 'REMINDER_2' | 'REMINDER_3' | 'TRIGGERED';
   lastCheckInAt: string | null; // ISO timestamp
   reminderAtDay: number;
   triggerAtDay: number;

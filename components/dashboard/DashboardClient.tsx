@@ -259,6 +259,7 @@ const MORI_LOOK: Record<MoriSummary['status'], { label: string; dot: string; tex
   ACTIVE: { label: 'ACTIVE', dot: 'bg-emerald-500', text: 'text-emerald-700' },
   REMINDER_1: { label: 'REMINDER SENT', dot: 'bg-amber-500', text: 'text-amber-700' },
   REMINDER_2: { label: 'OVERDUE', dot: 'bg-orange-500', text: 'text-orange-700' },
+  REMINDER_3: { label: 'FINAL WARNING', dot: 'bg-red-500', text: 'text-red-600' },
   TRIGGERED: { label: 'TRIGGERED', dot: 'bg-red-600', text: 'text-red-700' },
 };
 
@@ -270,7 +271,7 @@ function LiveMoriCard({ email, initial }: { email: string; initial: MoriSummary 
 
   const last = state.lastCheckInAt ? new Date(state.lastCheckInAt) : null;
   const days = last ? Math.floor(Math.max(0, now - last.getTime()) / DAY_MS) : null;
-  const look = MORI_LOOK[state.status];
+  const look = MORI_LOOK[state.status] ?? MORI_LOOK.REMINDER_2;
 
   const lastLabel = !last
     ? 'never'
