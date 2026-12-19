@@ -273,6 +273,19 @@ function LiveMoriCard({ email, initial }: { email: string; initial: MoriSummary 
   const days = last ? Math.floor(Math.max(0, now - last.getTime()) / DAY_MS) : null;
   const look = MORI_LOOK[state.status] ?? MORI_LOOK.REMINDER_2;
 
+  // Mori's daily job runs at 00:00 UTC; more than 26 hours without a run means it stopped.
+  const run = state.lastCronRun ?? null;
+  const runAt = run ? new Date(run.at) : null;
+  const runAgoMs = runAt ? Math.max(0, now - runAt.getTime()) : 0;
+  const runAgo =
+    runAgoMs < 60 * 60 * 1000
+      ? `${Math.max(1, Math.round(runAgoMs / 60000))}m ago`
+      : runAgoMs < DAY_MS
+        ? `${Math.round(runAgoMs / 3600000)}h ago`
+        : `${Math.floor(runAgoMs / DAY_MS)}d ago`;
+  const runStale = runAt !== null && runAgoMs > 26 * 60 * 60 * 1000;
+  const runFailed = run !== null && !run.ok;
+
   const lastLabel = !last
     ? 'never'
     : days === 0
@@ -307,6 +320,13 @@ function LiveMoriCard({ email, initial }: { email: string; initial: MoriSummary 
         Last check-in: <span className='text-zinc-900 font-semibold'>{lastLabel}</span>
       </p>
       <p className={`font-mono text-xs mt-0.5 ${state.status === 'TRIGGERED' ? 'text-red-700' : 'text-zinc-500'}`}>{nextLabel}</p>
+      {(runStale || runFailed) && runAt && (
+        <p className='font-mono text-xs mt-1 text-red-700 font-semibold'>
+          {runFailed
+            ? 'The daily check failed on its last run: check Mori\'s logs'
+            : `The daily check hasn't run since ${runAt.toLocaleDateString('en-CA', { month: 'short', day: 'numeric', timeZone: 'America/Toronto' })}`}
+        </p>
+      )}
       {state.remindersFailing && (
         <p className='font-mono text-xs mt-1 text-red-700 font-semibold'>
           Reminder emails are failing: check Mori&apos;s Resend key and sender domain
@@ -316,6 +336,11 @@ function LiveMoriCard({ email, initial }: { email: string; initial: MoriSummary 
         <span className='font-mono text-[11px] text-zinc-500 whitespace-nowrap'>
           {error ? (
             <span className='text-brand'>Check-in failed, try again</span>
+          ) : runAt ? (
+            <span className='flex items-center gap-1' title={`Reminder day ${state.reminderAtDay} · trigger day ${state.triggerAtDay}`}>
+              {runStale || runFailed ? <X className='w-3 h-3 text-red-600' /> : <Check className='w-3 h-3 text-emerald-600' />}
+              Job ran {runAgo}
+            </span>
           ) : (
             `Reminder day ${state.reminderAtDay} · trigger day ${state.triggerAtDay}`
           )}
