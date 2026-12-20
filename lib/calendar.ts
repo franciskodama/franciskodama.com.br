@@ -19,7 +19,7 @@ import { getToday } from '@/lib/dashboard-data';
 const TIME_ZONE = 'America/Toronto';
 const SCOPE = 'https://www.googleapis.com/auth/calendar.readonly';
 const TOMATO = '11'; // Google Calendar event colorId for Tomato
-const HOSTS = ['Silvia', 'Pnina', 'Monico'];
+const HOSTS = ['Silvia', 'Pnina', 'Monico', 'Hanna'];
 
 export type CalendarItem = {
   date: string; // YYYY-MM-DD, Ottawa

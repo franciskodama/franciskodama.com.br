@@ -44,6 +44,8 @@ body {
       'mori habits networth spending practice done'
       'calendar calendar calendar focus focus focus'
       'english english traffic traffic admin scratchpad';
+    /* Middle row gets extra height so the focus board has room for tickets. */
+    grid-template-rows: auto minmax(34rem, auto) auto;
     gap: 1.25rem;
   }
   .dash-wall > .dash-group {

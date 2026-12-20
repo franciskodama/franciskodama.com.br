@@ -525,7 +525,7 @@ function CalendarCard({ todayIndex, live }: { todayIndex: number; live: Calendar
       mock={!live}
       className='lg:col-span-2'
     >
-      <div className='grid grid-cols-1 sm:grid-cols-7 gap-2'>
+      <div className='grid grid-cols-1 sm:grid-cols-7 gap-2 wall:flex-1'>
         {DAYS.map((d, i) => {
           const events = items.filter((e) => e.day === i);
           const isToday = i === todayIndex;
@@ -565,7 +565,7 @@ function CalendarCard({ todayIndex, live }: { todayIndex: number; live: Calendar
           <span className='w-2.5 h-2.5 rounded-sm bg-brand' /> To do
         </span>
         <span className='flex items-center gap-1.5'>
-          <span className='w-2.5 h-2.5 rounded-sm bg-green-600' /> InFluency (Silvia, Pnina, Monico)
+          <span className='w-2.5 h-2.5 rounded-sm bg-green-600' /> InFluency (Silvia, Pnina, Monico, Hanna)
         </span>
       </div>
     </Card>
@@ -1578,7 +1578,7 @@ export function DashboardClient({
         )}
 
         <main className='flex-1 py-8 sm:py-12'>
-          <div className='mx-auto px-4 sm:px-6 max-w-6xl 2xl:max-w-[100rem] wall:max-w-none wall:px-10 wall:[zoom:1.5]'>
+          <div className='mx-auto px-4 sm:px-6 max-w-6xl 2xl:max-w-[100rem] wall:max-w-none wall:px-10 wall:[zoom:1.125]'>
             <div className='mb-8 flex flex-wrap items-end justify-between gap-x-6 gap-y-3'>
               <div>
                 <p className='font-mono text-xs text-zinc-600 uppercase tracking-wider'>{data.today.label}</p>
