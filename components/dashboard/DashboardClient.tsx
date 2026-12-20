@@ -25,7 +25,6 @@ import {
   Languages,
   Link2,
   LogOut,
-  Mail,
   Plus,
   Receipt,
   RefreshCw,
@@ -128,6 +127,7 @@ function Card({
   className = '',
   mock = false,
   slot,
+  logo,
   children,
 }: {
   title: string;
@@ -135,6 +135,7 @@ function Card({
   source: string;
   slot?: string; // placement name for the wall layout (globals.css)
   action?: React.ReactNode;
+  logo?: string; // small project logo shown before the source name
   className?: string;
   mock?: boolean;
   children: React.ReactNode;
@@ -151,7 +152,8 @@ function Card({
         </h2>
         <div className='flex items-center gap-3'>
           {action}
-          <span className='text-[10px] font-mono uppercase tracking-wider text-zinc-500 whitespace-nowrap'>
+          <span className='text-[10px] font-mono uppercase tracking-wider text-zinc-500 whitespace-nowrap flex items-center gap-1.5'>
+            {logo && <Image src={logo} alt='' width={16} height={16} className='w-4 h-4 rounded-sm object-contain' />}
             {source}
           </span>
           {mock && (
@@ -196,63 +198,9 @@ function daysLeftStyle(days: number) {
 
 // ---------- Panels ----------
 
-// Sends a test Monkey Mori alert email (Resend) to the signed-in address.
-function MoriTestAlert({ email }: { email: string }) {
-  const [open, setOpen] = useState(false);
-  const [type, setType] = useState('REMINDER_1');
-  const [state, setState] = useState<'idle' | 'sending' | string>('idle');
-
-  const send = async () => {
-    setState('sending');
-    try {
-      const res = await fetch('/api/resend/test', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ to: email, type }),
-      });
-      const data = await res.json();
-      setState(res.ok ? (data.simulated ? 'Simulated (no RESEND_API_KEY)' : `Sent to ${email}`) : data.error || 'Failed');
-    } catch {
-      setState('Failed');
-    }
-  };
-
-  return (
-    <div className='relative'>
-      <button
-        onClick={() => setOpen((o) => !o)}
-        title='Send a test alert email'
-        aria-label='Send a test alert email'
-        aria-expanded={open}
-        className='text-zinc-400 hover:text-black cursor-pointer'
-      >
-        <Mail className='w-3.5 h-3.5' />
-      </button>
-      {open && (
-        <div className='absolute right-0 top-full mt-1.5 z-50 w-64 rounded-sm border border-gray-200 bg-white shadow-md p-3 space-y-2'>
-          <p className='font-mono text-[11px] font-semibold text-zinc-800'>Test alert email</p>
-          <select value={type} onChange={(e) => setType(e.target.value)} aria-label='Alert type' className={inputClass}>
-            <option value='REMINDER_1'>Stage 1: friendly reminder</option>
-            <option value='REMINDER_2'>Stage 2: urgent countdown</option>
-            <option value='TRIGGERED'>Stage 3: protocol triggered</option>
-          </select>
-          <button
-            onClick={send}
-            disabled={state === 'sending'}
-            className='w-full rounded-full bg-black hover:bg-brand disabled:opacity-50 py-1.5 text-white text-[11px] font-mono font-semibold cursor-pointer'
-          >
-            {state === 'sending' ? 'Sending...' : `Send to ${email}`}
-          </button>
-          {state !== 'idle' && state !== 'sending' && <p className='font-mono text-[10px] text-zinc-500'>{state}</p>}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function MoriCard({ email, live }: { email: string; live: MoriSummary | null }) {
-  if (live) return <LiveMoriCard email={email} initial={live} />;
-  return <MockMoriCard email={email} />;
+function MoriCard({ live }: { live: MoriSummary | null }) {
+  if (live) return <LiveMoriCard initial={live} />;
+  return <MockMoriCard />;
 }
 
 const MORI_LOOK: Record<MoriSummary['status'], { label: string; dot: string; text: string }> = {
@@ -263,7 +211,7 @@ const MORI_LOOK: Record<MoriSummary['status'], { label: string; dot: string; tex
   TRIGGERED: { label: 'TRIGGERED', dot: 'bg-red-600', text: 'text-red-700' },
 };
 
-function LiveMoriCard({ email, initial }: { email: string; initial: MoriSummary }) {
+function LiveMoriCard({ initial }: { initial: MoriSummary }) {
   const [state, setState] = useState(initial);
   const [checking, setChecking] = useState(false);
   const [error, setError] = useState(false);
@@ -311,7 +259,7 @@ function LiveMoriCard({ email, initial }: { email: string; initial: MoriSummary 
   };
 
   return (
-    <Card slot='mori' title='Monkey Mori' icon={<Shield className='w-4 h-4 text-brand' />} source='monkey-mori' action={<MoriTestAlert email={email} />}>
+    <Card slot='mori' title='Monkey Mori' icon={<Shield className='w-4 h-4 text-brand' />} source='monkey-mori' logo='/logos/projects/monkey-mori.png'>
       <div className='flex items-center gap-2 mb-1'>
         <span className={`w-2 h-2 rounded-full ${look.dot}`} />
         <span className={`font-mono text-lg font-bold ${look.text}`}>{look.label}</span>
@@ -358,7 +306,7 @@ function LiveMoriCard({ email, initial }: { email: string; initial: MoriSummary 
   );
 }
 
-function MockMoriCard({ email }: { email: string }) {
+function MockMoriCard() {
   const [checking, setChecking] = useState(false);
   const [last, setLast] = useState(mori.lastCheckIn);
 
@@ -371,7 +319,7 @@ function MockMoriCard({ email }: { email: string }) {
   };
 
   return (
-    <Card slot='mori' title='Monkey Mori' icon={<Shield className='w-4 h-4 text-brand' />} source='monkey-mori' mock action={<MoriTestAlert email={email} />}>
+    <Card slot='mori' title='Monkey Mori' icon={<Shield className='w-4 h-4 text-brand' />} source='monkey-mori' logo='/logos/projects/monkey-mori.png' mock>
       <div className='flex items-center gap-2 mb-1'>
         <span className='w-2 h-2 rounded-full bg-emerald-500' />
         <span className='font-mono text-lg font-bold text-emerald-700'>{mori.status}</span>
@@ -404,7 +352,7 @@ function HabitCard({ live }: { live: HabitSummary[] | null }) {
   if (live) return <LiveHabitCard habits={live} />;
   const pct = Math.min(100, Math.round((habit.days / habit.best) * 100));
   return (
-    <Card slot='habits' title='Consistency' icon={<Flame className='w-4 h-4 text-yellow' />} source='handyfor.me' mock>
+    <Card slot='habits' title='Consistency' icon={<Flame className='w-4 h-4 text-yellow' />} source='handyfor.me' logo='/logos/projects/handyforme.png' mock>
       <p className='font-mono text-xs text-zinc-500'>{hidden ? MASK : habit.label}</p>
       <p className='font-mono text-5xl font-bold text-zinc-950 tracking-tight mt-1'>{habit.days}</p>
       <div className='mt-auto pt-4'>
@@ -424,7 +372,7 @@ function LiveHabitCard({ habits }: { habits: HabitSummary[] }) {
   const hidden = useHidden();
   const [now] = useState(() => Date.now()); // fixed at mount, so render stays pure
   return (
-    <Card slot='habits' title='Consistency' icon={<Flame className='w-4 h-4 text-yellow' />} source='handyfor.me'>
+    <Card slot='habits' title='Consistency' icon={<Flame className='w-4 h-4 text-yellow' />} source='handyfor.me' logo='/logos/projects/handyforme.png'>
       {habits.length === 0 ? (
         <p className='font-mono text-xs text-zinc-500'>No habits tracked in HandyFor.me yet.</p>
       ) : (
@@ -478,7 +426,7 @@ function NetWorthCard({ live }: { live: NetWorthSummary | null }) {
   const hidden = useHidden();
   if (hidden) {
     return (
-      <Card slot='networth' title='Net worth' icon={<Wallet className='w-4 h-4 text-emerald-700' />} source='trezo' mock={isMock}>
+      <Card slot='networth' title='Net worth' icon={<Wallet className='w-4 h-4 text-emerald-700' />} source='trezo' logo='/logos/projects/trezo.png' mock={isMock}>
         <p className='font-mono text-3xl font-bold text-zinc-300 tracking-tight'>
           {'$' + MASK}
           <span className='text-sm font-medium ml-1'>{currency}</span>
@@ -492,7 +440,7 @@ function NetWorthCard({ live }: { live: NetWorthSummary | null }) {
     );
   }
   return (
-    <Card slot='networth' title='Net worth' icon={<Wallet className='w-4 h-4 text-emerald-700' />} source='trezo' mock={isMock}>
+    <Card slot='networth' title='Net worth' icon={<Wallet className='w-4 h-4 text-emerald-700' />} source='trezo' logo='/logos/projects/trezo.png' mock={isMock}>
       <p className='font-mono text-3xl font-bold text-zinc-950 tracking-tight'>
         ${whole(value)}
         <span className='text-sm text-zinc-500 font-medium ml-1'>{currency}</span>
@@ -1221,7 +1169,7 @@ function SpendingCard({ live, today }: { live: SpendingSummary | null; today: st
   const hidden = useHidden();
   const amount = (n: number) => (hidden ? '$' + MASK : money(n));
   return (
-    <Card slot='spending' title='Spending' icon={<Receipt className='w-4 h-4 text-blue' />} source='monkey business' mock={isMock}>
+    <Card slot='spending' title='Spending' icon={<Receipt className='w-4 h-4 text-blue' />} source='monkey business' logo='/logos/projects/monkey-business-face.png' mock={isMock}>
       <p className='font-mono text-xs text-zinc-500'>{monthName}</p>
       <p className='font-mono text-3xl font-bold text-zinc-950 tracking-tight mt-1'>
         {amount(spent)}
@@ -1592,7 +1540,7 @@ export function DashboardClient({
             {/* Row 1: at a glance (own grid, 4 across on wide screens) */}
             <div className='dash-wall'>
             <div className='dash-group grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 sm:gap-5 mb-4 sm:mb-5'>
-              <MoriCard email={userEmail} live={moriLive} />
+              <MoriCard live={moriLive} />
               <HabitCard live={habitsLive} />
               <NetWorthCard live={netWorthLive} />
               <SpendingCard live={spendingLive} today={data.today.date} />
