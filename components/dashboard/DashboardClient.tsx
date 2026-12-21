@@ -20,11 +20,13 @@ import {
   ExternalLink,
   Eye,
   EyeOff,
+  Flag,
   Flame,
   Globe,
   Languages,
   Link2,
   LogOut,
+  Pencil,
   Plus,
   Receipt,
   RefreshCw,
@@ -73,6 +75,8 @@ function syncedLabel(iso: string): string {
 import {
   LANES,
   PRACTICES,
+  PRIORITIES,
+  TASK_MAX,
   TODAY_LIMIT,
   addDays,
   addYears,
@@ -84,6 +88,7 @@ import {
   type DashboardData,
   type DeadlineItem,
   type Lane,
+  type Priority,
   type TodayInfo,
   type WeatherNow,
 } from '@/lib/dashboard-shared';
@@ -92,12 +97,14 @@ import {
   checkInMonkeyMori,
   deleteDeadline as deleteDeadlineAction,
   deleteTask as deleteTaskAction,
+  editTask as editTaskAction,
   moveTask as moveTaskAction,
   renewDeadline as renewDeadlineAction,
   saveDeadline as saveDeadlineAction,
   saveScratchpad,
   setCheckIn,
   setTaskDone as setTaskDoneAction,
+  setTaskPriority as setTaskPriorityAction,
 } from '@/app/dashboard/actions';
 
 // Runs a Server Action when the database is connected; a no-op on mock data.
@@ -788,11 +795,47 @@ function AddTask({ onAdd }: { onAdd: (text: string) => void }) {
   );
 }
 
+// Ticket colors: red = urgent, yellow = important.
+const PRIORITY_LOOK: Record<Priority, string> = {
+  urgent: 'bg-red-100 border-red-300 hover:border-red-500',
+  important: 'bg-yellow-100 border-yellow-400 hover:border-yellow-600',
+};
+
+// Inline ticket editor. Enter or clicking away saves, Escape cancels.
+function EditTask({ text, onSave, onClose }: { text: string; onSave: (text: string) => void; onClose: () => void }) {
+  const finished = useRef(false); // closing also blurs the field: finish only once
+  const finish = (value: string | null) => {
+    if (finished.current) return;
+    finished.current = true;
+    const next = value?.replace(/\s+/g, ' ').trim();
+    if (next && next !== text) onSave(next);
+    onClose();
+  };
+  return (
+    <textarea
+      autoFocus
+      defaultValue={text}
+      maxLength={TASK_MAX}
+      aria-label='Edit task'
+      onFocus={(e) => e.currentTarget.setSelectionRange(text.length, text.length)}
+      onBlur={(e) => finish(e.currentTarget.value)}
+      onKeyDown={(e) => {
+        if (e.nativeEvent.isComposing) return;
+        if (e.key !== 'Enter' && e.key !== 'Escape') return;
+        e.preventDefault();
+        finish(e.key === 'Enter' ? e.currentTarget.value : null);
+      }}
+      className='flex-1 min-w-0 field-sizing-content resize-none rounded-sm bg-white font-mono text-[11px] text-zinc-900 leading-snug outline outline-1 outline-offset-2 outline-black'
+    />
+  );
+}
+
 function FocusSection({ initial, today }: { initial: BoardTask[]; today: TodayInfo }) {
   const persist = usePersist();
   const [tasks, setTasks] = useState<BoardTask[]>(initial);
   const [dragId, setDragId] = useState<string | null>(null);
   const [overLane, setOverLane] = useState<Lane | null>(null);
+  const [editId, setEditId] = useState<string | null>(null);
 
   const move = (id: string, lane: Lane) => {
     const task = tasks.find((t) => t.id === id);
@@ -813,6 +856,14 @@ function FocusSection({ initial, today }: { initial: BoardTask[]; today: TodayIn
     const id = newId();
     setTasks((prev) => [...prev, { id, text, lane }]);
     persist(() => addTaskAction(id, text, lane));
+  };
+  const edit = (id: string, text: string) => {
+    setTasks((prev) => prev.map((t) => (t.id === id ? { ...t, text } : t)));
+    persist(() => editTaskAction(id, text));
+  };
+  const setPriority = (id: string, priority: Priority | null) => {
+    setTasks((prev) => prev.map((t) => (t.id === id ? { ...t, priority: priority ?? undefined } : t)));
+    persist(() => setTaskPriorityAction(id, priority));
   };
   const remove = (id: string) => {
     setTasks((prev) => prev.filter((t) => t.id !== id));
@@ -864,7 +915,7 @@ function FocusSection({ initial, today }: { initial: BoardTask[]; today: TodayIn
                 {items.map((t) => (
                   <div
                     key={t.id}
-                    draggable
+                    draggable={editId !== t.id}
                     onDragStart={(e) => {
                       e.dataTransfer.setData('text/plain', t.id);
                       e.dataTransfer.effectAllowed = 'move';
@@ -874,7 +925,9 @@ function FocusSection({ initial, today }: { initial: BoardTask[]; today: TodayIn
                       setDragId(null);
                       setOverLane(null);
                     }}
-                    className={`group bg-white border border-gray-200 rounded-sm px-2 py-2 flex items-start gap-2 cursor-grab active:cursor-grabbing shadow-2xs hover:border-zinc-400 ${
+                    className={`group relative border rounded-sm px-2 py-2 flex items-start gap-2 cursor-grab active:cursor-grabbing shadow-2xs ${
+                      t.priority ? PRIORITY_LOOK[t.priority] : 'bg-white border-gray-200 hover:border-zinc-400'
+                    } ${
                       dragId === t.id ? 'opacity-40' : ''
                     }`}
                   >
@@ -885,11 +938,51 @@ function FocusSection({ initial, today }: { initial: BoardTask[]; today: TodayIn
                       aria-label={`Mark "${t.text}" done`}
                       className='mt-0.5 accent-black cursor-pointer shrink-0'
                     />
-                    <span className='font-mono text-[11px] text-zinc-900 leading-snug flex-1'>{t.text}</span>
-                    <span className='flex items-center gap-1.5 shrink-0 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 transition-opacity'>
+                    {editId === t.id ? (
+                      <EditTask text={t.text} onSave={(text) => edit(t.id, text)} onClose={() => setEditId(null)} />
+                    ) : (
+                      <span
+                        onDoubleClick={() => setEditId(t.id)}
+                        title='Double-click to edit'
+                        className='font-mono text-[11px] text-zinc-900 leading-snug flex-1 min-w-0 wrap-anywhere'
+                      >
+                        {t.priority && <span className='sr-only'>{t.priority}: </span>}
+                        {t.text}
+                      </span>
+                    )}
+                    {/* On wider screens the buttons float over the ticket on hover, so the text keeps the full width. */}
+                    <span
+                      className={`flex items-center gap-1.5 shrink-0 text-zinc-500 sm:absolute sm:right-1 sm:top-1 sm:rounded-sm sm:border sm:border-gray-200 sm:bg-white sm:px-1.5 sm:py-1 sm:opacity-0 sm:pointer-events-none sm:group-hover:opacity-100 sm:group-hover:pointer-events-auto sm:group-focus-within:opacity-100 sm:group-focus-within:pointer-events-auto transition-opacity ${
+                        editId === t.id ? 'hidden' : ''
+                      }`}
+                    >
+                      <button
+                        onClick={() => setEditId(t.id)}
+                        aria-label={`Edit "${t.text}"`}
+                        title='Edit'
+                        className='hover:text-black cursor-pointer'
+                      >
+                        <Pencil className='w-3 h-3' />
+                      </button>
+                      <label className='relative hover:text-black' title='Urgent or important'>
+                        <Flag className='w-3 h-3' />
+                        <select
+                          value={t.priority ?? ''}
+                          onChange={(e) => setPriority(t.id, (e.target.value || null) as Priority | null)}
+                          aria-label={`Priority of "${t.text}"`}
+                          className='absolute inset-0 opacity-0 cursor-pointer'
+                        >
+                          <option value=''>Normal</option>
+                          {PRIORITIES.map((p) => (
+                            <option key={p.id} value={p.id}>
+                              {p.label}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
                       {/* Touch fallback: drag and drop does not work on phones */}
-                      <label className='relative text-zinc-300 hover:text-black'>
-                        <ArrowRightLeft className='w-3 h-3 mt-0.5' />
+                      <label className='relative hover:text-black' title='Move'>
+                        <ArrowRightLeft className='w-3 h-3' />
                         <select
                           value={t.lane}
                           onChange={(e) => move(t.id, e.target.value as Lane)}
@@ -907,9 +1000,9 @@ function FocusSection({ initial, today }: { initial: BoardTask[]; today: TodayIn
                         onClick={() => remove(t.id)}
                         aria-label={`Delete "${t.text}"`}
                         title='Delete'
-                        className='text-zinc-300 hover:text-brand cursor-pointer'
+                        className='hover:text-brand cursor-pointer'
                       >
-                        <X className='w-3 h-3 mt-0.5' />
+                        <X className='w-3 h-3' />
                       </button>
                     </span>
                   </div>

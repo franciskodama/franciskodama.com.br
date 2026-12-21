@@ -20,6 +20,7 @@ model Task {
   id        String    @id
   text      String
   lane      String
+  priority  String? // urgent | important, null = normal
   movedAt   DateTime  @default(now()) // order inside a lane
   doneAt    DateTime?
   createdAt DateTime  @default(now())
