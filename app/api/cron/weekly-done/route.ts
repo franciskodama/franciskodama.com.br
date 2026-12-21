@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getDoneThisWeek, renderDoneEmail } from '@/lib/weekly-done';
+import { getWeekReport, renderWeekEmail } from '@/lib/weekly-done';
 
 // Weekly "Done this week" email, Sundays at 1am Ottawa time.
 // Vercel cron runs in UTC, so vercel.json calls this at 05:00 and 06:00 UTC
@@ -22,10 +22,11 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ skipped: `not 1am in Ottawa (hour ${ottawaHour})` });
   }
 
-  const { week, from, to, days } = await getDoneThisWeek(now);
-  const email = renderDoneEmail(week, from, to, days);
-  const tasks = days.reduce((n, d) => n + d.tasks.length, 0);
-  if (dry) return NextResponse.json({ ...email, tasks });
+  const email = renderWeekEmail(await getWeekReport(now));
+  const tasks = email.total;
+  // ?dry=1&html=1 returns the email itself, to preview it in a browser.
+  if (dry && params.get('html') === '1') return new NextResponse(email.html, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+  if (dry) return NextResponse.json({ subject: email.subject, text: email.text, tasks });
 
   const recipient = process.env.WEEKLY_REPORT_TO;
   const apiKey = process.env.RESEND_API_KEY;
