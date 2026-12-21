@@ -10,6 +10,7 @@ import {
   type DashboardData,
   type DeadlineItem,
   type Lane,
+  type Priority,
   type TodayInfo,
 } from './dashboard-shared';
 import { boardTasks, deadlines as mockDeadlines, practices as mockPractices } from '@/components/dashboard/mockData';
@@ -93,12 +94,13 @@ export async function getDashboardData(): Promise<DashboardData> {
 
   const board: BoardTask[] = [];
   for (const t of tasks) {
+    const priority = (t.priority ?? undefined) as Priority | undefined;
     if (t.doneAt) {
       const doneDate = ottawaDate(t.doneAt);
       if (doneDate < monday) continue;
-      board.push({ id: t.id, text: t.text, lane: t.lane as Lane, doneOn: shortDay(doneDate) });
+      board.push({ id: t.id, text: t.text, lane: t.lane as Lane, priority, doneOn: shortDay(doneDate) });
     } else {
-      board.push({ id: t.id, text: t.text, lane: t.lane as Lane });
+      board.push({ id: t.id, text: t.text, lane: t.lane as Lane, priority });
     }
   }
 

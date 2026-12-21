@@ -11,7 +11,15 @@ export const LANES: { id: Lane; label: string }[] = [
 ];
 export const TODAY_LIMIT = 3;
 
-export type BoardTask = { id: string; text: string; lane: Lane; doneOn?: string };
+export const PRIORITIES = [
+  { id: 'urgent', label: 'Urgent' },
+  { id: 'important', label: 'Important' },
+] as const;
+export type Priority = (typeof PRIORITIES)[number]['id'];
+
+export const TASK_MAX = 200; // characters in a focus board ticket
+
+export type BoardTask = { id: string; text: string; lane: Lane; priority?: Priority; doneOn?: string };
 
 export type DeadlineItem = {
   id: string;

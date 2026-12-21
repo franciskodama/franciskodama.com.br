@@ -5,7 +5,17 @@ import { requireAdmin } from '@/lib/admin';
 import { MORI_TAG, postMoriCheckIn, type MoriSummary } from '@/lib/monkey-mori';
 import { getDb } from '@/lib/db';
 import { ottawaDate, toDbDate, fromDbDate } from '@/lib/dashboard-data';
-import { LANES, PRACTICES, addDays, addYears, type DeadlineItem, type Lane } from '@/lib/dashboard-shared';
+import {
+  LANES,
+  PRACTICES,
+  PRIORITIES,
+  TASK_MAX,
+  addDays,
+  addYears,
+  type DeadlineItem,
+  type Lane,
+  type Priority,
+} from '@/lib/dashboard-shared';
 
 // Every action checks the admin first: Server Actions can be called by direct POST.
 
@@ -26,6 +36,11 @@ function lane(value: unknown): Lane {
   if (!LANES.some((l) => l.id === value)) throw new Error('Invalid lane');
   return value as Lane;
 }
+function priority(value: unknown): Priority | null {
+  if (value === null) return null;
+  if (!PRIORITIES.some((p) => p.id === value)) throw new Error('Invalid priority');
+  return value as Priority;
+}
 function date(value: unknown): string {
   if (typeof value !== 'string' || !DATE.test(value) || Number.isNaN(Date.parse(value))) throw new Error('Invalid date');
   return value;
@@ -43,12 +58,22 @@ export async function saveScratchpad(content: string) {
 
 export async function addTask(taskId: string, taskText: string, taskLane: Lane) {
   await requireAdmin();
-  await getDb().task.create({ data: { id: id(taskId), text: text(taskText, 200), lane: lane(taskLane) } });
+  await getDb().task.create({ data: { id: id(taskId), text: text(taskText, TASK_MAX), lane: lane(taskLane) } });
 }
 
 export async function moveTask(taskId: string, taskLane: Lane) {
   await requireAdmin();
   await getDb().task.update({ where: { id: id(taskId) }, data: { lane: lane(taskLane), movedAt: new Date() } });
+}
+
+export async function editTask(taskId: string, taskText: string) {
+  await requireAdmin();
+  await getDb().task.update({ where: { id: id(taskId) }, data: { text: text(taskText, TASK_MAX) } });
+}
+
+export async function setTaskPriority(taskId: string, taskPriority: Priority | null) {
+  await requireAdmin();
+  await getDb().task.update({ where: { id: id(taskId) }, data: { priority: priority(taskPriority) } });
 }
 
 // Undo puts the task back on Today.
