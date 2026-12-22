@@ -543,12 +543,17 @@ function PracticeCard({ initial, today }: { initial: Record<string, string[]>; t
 
   return (
     <Card slot='practice' title='Daily practice' icon={<Target className='w-4 h-4 text-brand' />} source='check-ins'>
-      <ul className='space-y-3'>
+      {/* Two columns when the card is wide enough, filled top to bottom; there, 'best' moves to the tooltip. */}
+      <div className='@container'>
+      <ul
+        style={{ '--rows': Math.ceil(PRACTICES.length / 2) } as React.CSSProperties}
+        className='grid grid-cols-1 @sm:grid-cols-2 @sm:grid-flow-col @sm:grid-rows-[repeat(var(--rows),auto)] gap-x-5 gap-y-3 @sm:gap-y-2'
+      >
         {PRACTICES.map((p) => {
           const { last7, streak, best } = practiceStats(checkIns[p.id] ?? [], today);
           const doneToday = last7[6];
           return (
-            <li key={p.id} className='flex items-center gap-3'>
+            <li key={p.id} className='flex items-center gap-3 min-w-0 @sm:gap-2.5'>
               <button
                 onClick={() => toggle(p.id, today)}
                 title={doneToday ? 'Undo today' : 'Mark today'}
@@ -560,33 +565,34 @@ function PracticeCard({ initial, today }: { initial: Record<string, string[]>; t
                 <Check className='w-3.5 h-3.5' />
               </button>
               <div className='flex-1 min-w-0'>
-                <p className='font-mono text-xs text-zinc-900 font-semibold truncate'>{p.label}</p>
-                <div className='flex gap-1 mt-1'>
-                  {last7.map((v, i) => {
-                    const day = addDays(today, i - 6);
-                    return (
-                      <button
-                        key={day}
-                        onClick={() => toggle(p.id, day)}
-                        title={`${shortDay(day)}: ${v ? 'done (click to undo)' : 'missed (click to fill in)'}`}
-                        aria-label={`${p.label}, ${shortDay(day)}`}
-                        className={`w-3 h-1.5 rounded-full cursor-pointer hover:ring-1 hover:ring-zinc-400 ${v ? 'bg-emerald-500' : 'bg-gray-200'}`}
-                      />
-                    );
-                  })}
+                <p className='font-mono text-xs text-zinc-900 font-semibold truncate' title={p.label}>{p.label}</p>
+                <div className='flex items-center justify-between gap-2 mt-0.5'>
+                  <div className='flex gap-1'>
+                    {last7.map((v, i) => {
+                      const day = addDays(today, i - 6);
+                      return (
+                        <button
+                          key={day}
+                          onClick={() => toggle(p.id, day)}
+                          title={`${shortDay(day)}: ${v ? 'done (click to undo)' : 'missed (click to fill in)'}`}
+                          aria-label={`${p.label}, ${shortDay(day)}`}
+                          className={`w-3 h-1.5 rounded-full cursor-pointer hover:ring-1 hover:ring-zinc-400 ${v ? 'bg-emerald-500' : 'bg-gray-200'}`}
+                        />
+                      );
+                    })}
+                  </div>
+                  <p title={`Streak ${streak}, best ${best}`} className='font-mono text-xs font-bold text-zinc-950 flex items-center gap-1 shrink-0'>
+                    <span className='text-[10px] font-normal text-zinc-500 @sm:hidden'>best {best}</span>
+                    <Flame className={`w-3.5 h-3.5 ${streak > 0 ? 'text-yellow' : 'text-zinc-300'}`} />
+                    {streak}
+                  </p>
                 </div>
-              </div>
-              <div className='text-right shrink-0'>
-                <p className='font-mono text-sm font-bold text-zinc-950 flex items-center gap-1 justify-end'>
-                  <Flame className={`w-3.5 h-3.5 ${streak > 0 ? 'text-yellow' : 'text-zinc-300'}`} />
-                  {streak}
-                </p>
-                <p className='font-mono text-[10px] text-zinc-500'>best {best}</p>
               </div>
             </li>
           );
         })}
       </ul>
+      </div>
     </Card>
   );
 }

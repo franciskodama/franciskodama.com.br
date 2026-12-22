@@ -5,7 +5,7 @@ import { ENGLISH_NOTE_ID, parseEnglishSummary } from '@/lib/english';
 
 // Receives the English practice summary from the sync script on Francis's Mac.
 // Protected by a shared key (ENGLISH_SYNC_KEY), sent as a Bearer token.
-// Saves the summary and ticks the "English practice" check-in for each day
+// Saves the summary and ticks the "English Games" check-in for each day
 // with at least one answer (never unticks a day).
 
 function authorized(req: Request): boolean {

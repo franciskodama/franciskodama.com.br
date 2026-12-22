@@ -62,10 +62,10 @@ export type Practice = {
 };
 
 export const practices: Practice[] = [
-  { id: 'english', label: 'English practice', streak: 8, best: 8, last7: [true, true, true, true, true, true, true], auto: true },
+  { id: 'english', label: 'English Games', streak: 8, best: 8, last7: [true, true, true, true, true, true, true], auto: true },
   { id: 'meditation', label: 'Meditation', streak: 3, best: 12, last7: [true, false, true, true, true, true, false] },
   { id: 'conversation', label: 'Conversation', streak: 1, best: 4, last7: [false, true, false, true, false, false, true] },
-  { id: 'study', label: 'Study (Claude, PM)', streak: 5, best: 9, last7: [false, true, true, true, true, true, false] },
+  { id: 'study', label: 'Study (PM, AI)', streak: 5, best: 9, last7: [false, true, true, true, true, true, false] },
 ];
 
 // Source later: english-coach logs (snapshot of real numbers, Nov 18 – 25)
