@@ -52,7 +52,6 @@ import {
   netWorth,
   spending,
   weekLabel,
-  weeklyFocus,
 } from './mockData';
 import type { LinkGroup } from './mockData';
 import type { PortfolioTraffic } from '@/lib/portfolio-traffic';
@@ -1040,18 +1039,6 @@ function DoneCard({ done, onUndo }: { done: BoardTask[]; onUndo: (id: string) =>
           ))}
         </ul>
       )}
-      <div className='mt-auto pt-4 border-t border-gray-100'>
-        <p className='font-mono text-[11px] font-semibold text-zinc-700 mb-1.5'>
-          Friday review <span className='text-zinc-500 font-normal'>· due {weeklyFocus.fridayReview.due}</span>
-        </p>
-        <ul className='space-y-1'>
-          {weeklyFocus.fridayReview.questions.map((q) => (
-            <li key={q} className='font-mono text-[11px] text-zinc-500'>
-              · {q}
-            </li>
-          ))}
-        </ul>
-      </div>
     </Card>
   );
 }
