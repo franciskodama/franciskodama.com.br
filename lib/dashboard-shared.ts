@@ -29,12 +29,18 @@ export type DeadlineItem = {
   repeatYears: number | null;
 };
 
-// Daily practices. English is filled from the game logs later (Phase 3); until then it's manual.
+// Daily practices. 'english' is also ticked by the game sync (app/api/english);
+// the rest are manual. Ids are stored with each check-in: rename labels, not ids.
 export const PRACTICES = [
-  { id: 'english', label: 'English practice' },
   { id: 'meditation', label: 'Meditation' },
+  { id: 'english-sprint', label: 'English Sprint' },
+  { id: 'english', label: 'English Games' },
+  { id: 'workout', label: 'Workout' },
   { id: 'conversation', label: 'Conversation' },
-  { id: 'study', label: 'Study (Claude, PM)' },
+  { id: 'study', label: 'Study (PM, AI)' },
+  { id: 'interview', label: 'Interview Practice' },
+  { id: 'job-search', label: 'Job Search' },
+  { id: 'steps', label: '10,000 steps' },
 ] as const;
 export type PracticeId = (typeof PRACTICES)[number]['id'];
 
