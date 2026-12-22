@@ -2,13 +2,12 @@ import 'server-only';
 import { getDb } from './db';
 import { getToday, ottawaDate } from './dashboard-data';
 import { addDays } from './dashboard-shared';
+import { emailPage, esc, fmt, INK, label, LINE, MUTED, RED, SITE } from './email';
 
 // Sunday email: the tasks checked on the focus board in the 7 days before
 // it is sent (the "Done this week" card, plus anything done on the previous
 // Sunday after the last email), grouped by day and by [TAG], plus what is
 // still open on the board. Layout follows the fk brand (ink, paper, one red).
-
-const SITE = 'https://www.franciskodama.com.br';
 
 export type DoneTask = { tag: string | null; text: string };
 export type DoneDay = { date: string; tasks: DoneTask[] };
@@ -57,22 +56,10 @@ export async function getWeekReport(now: Date = new Date()): Promise<WeekReport>
 
 // ---------- rendering ----------
 
-const esc = (s: string) =>
-  s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-
-const fmt = (date: string) =>
-  new Date(`${date}T00:00:00Z`).toLocaleDateString('en-CA', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 const weekday = (date: string) =>
   new Date(`${date}T00:00:00Z`).toLocaleDateString('en-CA', { weekday: 'short', timeZone: 'UTC' });
 
 const LANE_LABEL: Record<string, string> = { today: 'Today', week: 'This week', later: 'Later' };
-
-const FONT = 'Montserrat,Helvetica,Arial,sans-serif';
-const INK = '#1C1C1C';
-const RED = '#ED1C24';
-const MUTED = '#777777';
-const LINE = '#EAEAEA';
-const label = `font-size:10px;letter-spacing:.25em;text-transform:uppercase;color:${MUTED};`;
 
 function chip(tag: string, dark: boolean) {
   const colors = dark ? `background:${INK};color:#FFFFFF;` : `background:${LINE};color:${INK};`;
@@ -196,39 +183,16 @@ export function renderWeekEmail(r: WeekReport) {
         </div>
       </td></tr>`;
 
-  const html = `<!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(subject)}</title></head>
-<body style="margin:0;padding:0;background:#EAEAEA;">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#EAEAEA;">
-  <tr><td align="center" style="padding:32px 16px;">
-    <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:600px;max-width:100%;background:#FFFFFF;font-family:${FONT};color:${INK};">
-      <tr><td style="background:${INK};padding:32px 40px 36px;">
-        <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
-          <td><img src="${SITE}/email/fk-wordmark-on-dark.png" width="96" height="35" alt="fkodama" style="display:block;border:0;"></td>
-          <td align="right" style="font-size:10px;letter-spacing:.25em;text-transform:uppercase;color:#8E8E8E;">Mission Control</td>
-        </tr></table>
-        <div style="height:40px;line-height:40px;">&nbsp;</div>
-        <div style="font-size:11px;letter-spacing:.25em;text-transform:uppercase;color:#8E8E8E;">Week ${r.week} · ${esc(range)}</div>
-        <div style="font-size:44px;line-height:.95;font-weight:900;letter-spacing:-.03em;text-transform:uppercase;color:#FFFFFF;margin-top:10px;">
-          <span style="color:${RED};">${total}</span> ${word}<br>done.
-        </div>
-        <div style="font-size:14px;line-height:1.5;color:#8E8E8E;margin-top:14px;">${total ? "Here's what moved forward this week." : 'A quiet week on the board.'}</div>
-      </td></tr>
-      ${stats}
-      ${areas}
-      ${dayByDay}
-      ${stillOpen}
-      <tr><td style="padding:32px 40px 40px;">
-        <a href="${SITE}/dashboard" style="display:inline-block;background:${RED};color:#FFFFFF;text-decoration:none;font-size:12px;font-weight:800;letter-spacing:.15em;text-transform:uppercase;padding:14px 22px;">Plan next week &rarr;</a>
-      </td></tr>
-      <tr><td style="background:${INK};padding:20px 40px;font-size:11px;line-height:1.6;color:#8E8E8E;">
-        Sent every Sunday at 1am by Mission Control · franciskodama.com.br<br>
-        <span style="color:#FFFFFF;">Good week. Rest up ;)</span>
-      </td></tr>
-    </table>
-  </td></tr>
-</table>
-</body></html>`;
+  const html = emailPage({
+    subject,
+    eyebrow: `Week ${r.week} · ${range}`,
+    headline: `<span style="color:${RED};">${total}</span> ${word}<br>done.`,
+    intro: total ? "Here's what moved forward this week." : 'A quiet week on the board.',
+    body: stats + areas + dayByDay + stillOpen,
+    button: 'Plan next week',
+    footer: `Sent every Sunday at 1am by Mission Control · franciskodama.com.br<br>
+        <span style="color:#FFFFFF;">Good week. Rest up ;)</span>`,
+  });
 
   return { subject, text, html, total };
 }

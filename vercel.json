@@ -1,6 +1,7 @@
 {
   "crons": [
     { "path": "/api/cron/weekly-done?slot=edt", "schedule": "0 5 * * 0" },
-    { "path": "/api/cron/weekly-done?slot=est", "schedule": "0 6 * * 0" }
+    { "path": "/api/cron/weekly-done?slot=est", "schedule": "0 6 * * 0" },
+    { "path": "/api/cron/life-admin", "schedule": "0 13 * * *" }
   ]
 }
