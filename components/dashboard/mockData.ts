@@ -170,14 +170,6 @@ export const boardTasks: Task[] = [
   { id: 't8', text: 'Sentence game: 3 rounds', lane: 'today', done: true, doneOn: 'Mon' },
 ];
 
-export const weeklyFocus = {
-  week: 'Week 48',
-  fridayReview: {
-    due: 'Friday',
-    questions: ['What moved forward?', 'What got stuck, and why?', 'One thing to change next week'],
-  },
-};
-
 // Source later: Monkey Business
 export const spending = {
   month: 'November',
