@@ -41,6 +41,7 @@ export const PRACTICES = [
   { id: 'interview', label: 'Interview Practice' },
   { id: 'job-search', label: 'Job Search' },
   { id: 'steps', label: '10,000 steps' },
+  { id: 'guitar', label: 'Guitar' },
 ] as const;
 export type PracticeId = (typeof PRACTICES)[number]['id'];
 
