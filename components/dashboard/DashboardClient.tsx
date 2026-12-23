@@ -55,7 +55,7 @@ import {
 } from './mockData';
 import type { LinkGroup } from './mockData';
 import { useAutoReload } from './useAutoReload';
-import type { PortfolioTraffic } from '@/lib/portfolio-traffic';
+import type { Site, SiteTraffic } from '@/lib/site-traffic';
 import type { SpendingSummary } from '@/lib/monkey-business';
 import type { NetWorthSummary } from '@/lib/trezo';
 import type { HabitSummary } from '@/lib/handyforme';
@@ -1392,20 +1392,57 @@ function WeatherStrip({ weather }: { weather: WeatherNow | null }) {
   );
 }
 
-function TrafficCard({ data }: { data: PortfolioTraffic | null }) {
-  const title = 'Portfolio traffic';
-  const icon = <Globe className='w-4 h-4 text-blue' />;
+// "/crypto-goals" → "Crypto goals"
+const featureName = (path: string) => {
+  const name = path.split('/').filter(Boolean).join(' · ').replace(/-/g, ' ');
+  return name.charAt(0).toUpperCase() + name.slice(1);
+};
+
+const TRAFFIC_SITES: {
+  id: Site;
+  name: string;
+  logo?: string;
+  pagesTitle: string;
+  pageName: (path: string) => string;
+  highlight: string;
+}[] = [
+  { id: 'portfolio', name: 'fkodama.com', pagesTitle: 'Top pages', pageName: (p) => p, highlight: 'visits from LinkedIn' },
+  { id: 'trezo', name: 'trezo.app', logo: '/logos/projects/trezo.png', pagesTitle: 'Top features', pageName: featureName, highlight: 'sign-in page views' },
+];
+
+function TrafficCard({ data }: { data: Record<Site, SiteTraffic | null> }) {
+  return (
+    <Card slot='traffic' title='Traffic' icon={<Globe className='w-4 h-4 text-blue' />} source='google analytics · 7 days' className='lg:col-span-2'>
+      <div className='grid grid-cols-1 sm:grid-cols-2 gap-6 sm:gap-0 sm:divide-x divide-gray-100 flex-1'>
+        {TRAFFIC_SITES.map((site) => (
+          <TrafficHalf key={site.id} site={site} data={data[site.id]} />
+        ))}
+      </div>
+    </Card>
+  );
+}
+
+function TrafficHalf({ site, data }: { site: (typeof TRAFFIC_SITES)[number]; data: SiteTraffic | null }) {
+  const heading = (
+    <h3 className='font-mono text-xs font-bold text-zinc-900 flex items-center gap-1.5 mb-3'>
+      {site.logo ? (
+        <Image src={site.logo} alt='' width={16} height={16} className='w-4 h-4 rounded-sm object-contain' />
+      ) : (
+        <Globe className='w-3.5 h-3.5 text-zinc-500' />
+      )}
+      {site.name}
+    </h3>
+  );
+  const half = 'min-w-0 flex flex-col sm:first:pr-5 sm:last:pl-5';
 
   if (!data) {
     return (
-      <Card slot='traffic' title={title} icon={icon} source='google analytics' className='lg:col-span-2'>
-        <div className='flex-1 rounded-sm border border-dashed border-gray-200 bg-gray-50 p-6 flex flex-col items-center justify-center text-center gap-1.5'>
-          <p className='font-mono text-xs font-semibold text-zinc-700'>Not connected yet</p>
-          <p className='font-mono text-[11px] text-zinc-500 max-w-sm'>
-            Add GA_SERVICE_ACCOUNT_B64 to the environment variables and reload. Data refreshes every hour.
-          </p>
-        </div>
-      </Card>
+      <div className={half}>
+        {heading}
+        <p className='flex-1 rounded-sm border border-dashed border-gray-200 bg-gray-50 p-4 flex items-center justify-center text-center font-mono text-[11px] text-zinc-500'>
+          Google Analytics isn&apos;t answering. Trying again soon.
+        </p>
+      </div>
     );
   }
 
@@ -1414,81 +1451,65 @@ function TrafficCard({ data }: { data: PortfolioTraffic | null }) {
   const maxViews = Math.max(1, ...data.topPages.map((p) => p.views));
 
   return (
-    <Card slot='traffic' title={title} icon={icon} source='google analytics · 7 days' className='lg:col-span-2'>
-      <div className='grid grid-cols-1 sm:grid-cols-3 gap-5'>
-        {/* Visitors */}
-        <div>
+    <div className={half}>
+      {heading}
+      <div className='flex items-end gap-4'>
+        <div className='shrink-0'>
           <p className='font-mono text-[10px] uppercase tracking-wider text-zinc-500'>Visitors</p>
           <p className='font-mono text-3xl font-bold text-zinc-950 tracking-tight'>{data.visitors7d.toLocaleString('en-CA')}</p>
-          {delta !== null ? (
-            <p className={`font-mono text-[11px] flex items-center gap-1 ${up ? 'text-emerald-700' : 'text-brand'}`}>
-              {up ? <TrendingUp className='w-3.5 h-3.5' /> : <TrendingDown className='w-3.5 h-3.5' />}
-              {up ? '+' : ''}
-              {delta}% vs previous 7 days
-            </p>
-          ) : (
-            <p className='font-mono text-[11px] text-zinc-500'>No data yet for the previous 7 days</p>
-          )}
-          {data.daily.length > 1 && <Sparkline values={data.daily} className='w-full h-10 mt-2 text-blue' />}
-          <p className='font-mono text-[10px] text-zinc-500'>Last 30 days</p>
-          <div className='mt-3 rounded-sm bg-blue-50 border border-blue-100 px-2.5 py-1.5'>
-            <p className='font-mono text-[11px] text-zinc-800'>
-              <span className='font-bold'>{data.linkedinSessions7d}</span> visits from LinkedIn
-            </p>
-          </div>
         </div>
-
-        {/* Top pages */}
-        <div>
-          <p className='font-mono text-[10px] uppercase tracking-wider text-zinc-500 mb-2'>Top pages</p>
-          {data.topPages.length === 0 ? (
-            <p className='font-mono text-[11px] text-zinc-500'>No views yet</p>
-          ) : (
-            <ul className='space-y-2'>
-              {data.topPages.map((p) => (
-                <li key={p.path}>
-                  <div className='flex justify-between gap-2 font-mono text-[11px]'>
-                    <span className='text-zinc-800 truncate'>{p.path}</span>
-                    <span className='text-zinc-500 shrink-0'>{p.views}</span>
-                  </div>
-                  <div className='h-1 rounded-full bg-gray-100 mt-1 overflow-hidden'>
-                    <div className='h-full bg-blue/70' style={{ width: `${(p.views / maxViews) * 100}%` }} />
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-
-        {/* Sources + countries */}
-        <div className='space-y-4'>
-          <div>
-            <p className='font-mono text-[10px] uppercase tracking-wider text-zinc-500 mb-2'>Sources</p>
-            <ul className='space-y-1'>
-              {data.topSources.map((s) => (
-                <li key={s.source} className='flex justify-between gap-2 font-mono text-[11px]'>
-                  <span className={`truncate ${/linkedin|lnkd/i.test(s.source) ? 'text-blue font-semibold' : 'text-zinc-800'}`}>
-                    {s.source}
-                  </span>
-                  <span className='text-zinc-500 shrink-0'>{s.sessions}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-          <div>
-            <p className='font-mono text-[10px] uppercase tracking-wider text-zinc-500 mb-2'>Countries</p>
-            <ul className='space-y-1'>
-              {data.topCountries.map((c) => (
-                <li key={c.country} className='flex justify-between gap-2 font-mono text-[11px]'>
-                  <span className='text-zinc-800 truncate'>{c.country}</span>
-                  <span className='text-zinc-500 shrink-0'>{c.users}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
+        <div className='flex-1 min-w-0'>
+          <Sparkline values={data.daily} className='w-full h-10 text-blue' />
+          <p className='font-mono text-[10px] text-zinc-500 text-right'>Last 30 days</p>
         </div>
       </div>
-    </Card>
+      {delta !== null ? (
+        <p className={`font-mono text-[11px] flex items-center gap-1 ${up ? 'text-emerald-700' : 'text-brand'}`}>
+          {up ? <TrendingUp className='w-3.5 h-3.5' /> : <TrendingDown className='w-3.5 h-3.5' />}
+          {up ? '+' : ''}
+          {delta}% vs previous 7 days
+        </p>
+      ) : (
+        <p className='font-mono text-[11px] text-zinc-500'>No data for the previous 7 days</p>
+      )}
+      <p className='mt-3 rounded-sm bg-blue-50 border border-blue-100 px-2.5 py-1.5 font-mono text-[11px] text-zinc-800'>
+        <span className='font-bold'>{data.highlight}</span> {site.highlight}
+      </p>
+
+      <div className='mt-4 grid grid-cols-2 gap-4'>
+        <div className='min-w-0'>
+          <p className='font-mono text-[10px] uppercase tracking-wider text-zinc-500 mb-2'>{site.pagesTitle}</p>
+          {data.topPages.length === 0 && <p className='font-mono text-[11px] text-zinc-500'>No views yet</p>}
+          <ul className='space-y-2'>
+            {data.topPages.map((p) => (
+              <li key={p.path}>
+                <div className='flex justify-between gap-2 font-mono text-[11px]'>
+                  <span className='text-zinc-800 truncate' title={p.path}>{site.pageName(p.path)}</span>
+                  <span className='text-zinc-500 shrink-0'>{p.views}</span>
+                </div>
+                <div className='h-1 rounded-full bg-gray-100 mt-1 overflow-hidden'>
+                  <div className='h-full bg-blue/70' style={{ width: `${(p.views / maxViews) * 100}%` }} />
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
+        <div className='min-w-0'>
+          <p className='font-mono text-[10px] uppercase tracking-wider text-zinc-500 mb-2'>Sources</p>
+          {data.topSources.length === 0 && <p className='font-mono text-[11px] text-zinc-500'>No visits yet</p>}
+          <ul className='space-y-1.5'>
+            {data.topSources.map((s) => (
+              <li key={s.source} className='flex justify-between gap-2 font-mono text-[11px]'>
+                <span title={s.source} className={`truncate ${/linkedin|lnkd/i.test(s.source) ? 'text-blue font-semibold' : 'text-zinc-800'}`}>
+                  {s.source}
+                </span>
+                <span className='text-zinc-500 shrink-0'>{s.sessions}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -1516,7 +1537,7 @@ export function DashboardClient({
   calendarLive: CalendarWeek | null;
   englishLive: EnglishSummary | null;
   hideValues?: boolean;
-  traffic: PortfolioTraffic | null;
+  traffic: Record<Site, SiteTraffic | null>;
   data: DashboardData;
 }) {
   const firstName = userName?.split(' ')[0] ?? 'Francis';
