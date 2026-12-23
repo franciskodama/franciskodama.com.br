@@ -54,6 +54,7 @@ import {
   weekLabel,
 } from './mockData';
 import type { LinkGroup } from './mockData';
+import { useAutoReload } from './useAutoReload';
 import type { Site, SiteTraffic } from '@/lib/site-traffic';
 import type { SpendingSummary } from '@/lib/monkey-business';
 import type { NetWorthSummary } from '@/lib/trezo';
@@ -1330,6 +1331,7 @@ function ScratchpadCard({ initial, live }: { initial: string; live: boolean }) {
       source={!live ? 'not saved (mock)' : status === 'saved' ? 'saved' : 'saving...'}
     >
       <textarea
+        data-autosaves
         value={text}
         onChange={(e) => onChange(e.target.value)}
         onBlur={() => timer.current && flush()}
@@ -1565,6 +1567,8 @@ export function DashboardClient({
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
   }, [pending]);
+
+  useAutoReload(pending > 0 || saveError);
 
   const [hidden, setHidden] = useState(hideValues);
   const toggleHidden = () => {
