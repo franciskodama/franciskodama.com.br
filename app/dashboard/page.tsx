@@ -3,7 +3,7 @@ import { connection } from 'next/server';
 import { redirect } from 'next/navigation';
 import { cookies } from 'next/headers';
 import { DashboardClient } from '@/components/dashboard/DashboardClient';
-import { getPortfolioTraffic } from '@/lib/portfolio-traffic';
+import { getSiteTraffic } from '@/lib/site-traffic';
 import { getAdmin } from '@/lib/admin';
 import { getDashboardData } from '@/lib/dashboard-data';
 import { getSpending } from '@/lib/monkey-business';
@@ -38,8 +38,9 @@ export default async function DashboardPage() {
   const hideValues = (await cookies()).get('dash-hide-values')?.value === '1';
 
   // Only fetched after the login check, so private data never loads for visitors.
-  const [traffic, data, spending, netWorthLive, habitsLive, moriLive, calendarLive, englishLive] = await Promise.all([
-    getPortfolioTraffic(),
+  const [portfolioTraffic, trezoTraffic, data, spending, netWorthLive, habitsLive, moriLive, calendarLive, englishLive] = await Promise.all([
+    getSiteTraffic('portfolio'),
+    getSiteTraffic('trezo'),
     getDashboardData(),
     getSpending(),
     getNetWorth(),
@@ -53,7 +54,7 @@ export default async function DashboardPage() {
     <DashboardClient
       userName={admin.name}
       userEmail={admin.email ?? ''}
-      traffic={traffic}
+      traffic={{ portfolio: portfolioTraffic, trezo: trezoTraffic }}
       spendingLive={spending}
       netWorthLive={netWorthLive}
       habitsLive={habitsLive}
