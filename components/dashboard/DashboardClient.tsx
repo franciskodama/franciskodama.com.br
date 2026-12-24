@@ -567,7 +567,7 @@ function PracticeCard({ initial, today }: { initial: Record<string, string[]>; t
         className='grid grid-cols-1 @sm:grid-cols-2 @sm:grid-flow-col @sm:grid-rows-[repeat(var(--rows),auto)] gap-x-5 gap-y-3 @sm:gap-y-2'
       >
         {PRACTICES.map((p) => {
-          const { last7, streak, best } = practiceStats(checkIns[p.id] ?? [], today);
+          const { last7, streak, best, unit, thisWeek } = practiceStats(checkIns[p.id] ?? [], today, p.perWeek);
           const doneToday = last7[6];
           return (
             <li key={p.id} className='flex items-center gap-3 min-w-0 @sm:gap-2.5'>
@@ -598,10 +598,10 @@ function PracticeCard({ initial, today }: { initial: Record<string, string[]>; t
                       );
                     })}
                   </div>
-                  <p title={`Streak ${streak}, best ${best}`} className='font-mono text-xs font-bold text-zinc-950 flex items-center gap-1 shrink-0'>
-                    <span className='text-[10px] font-normal text-zinc-500 @sm:hidden'>best {best}</span>
+                  <p title={`Streak: ${streak} ${unit}${streak === 1 ? '' : 's'} in a row${unit === 'week' ? ' on target' : ''}, best ${best}. This week: ${thisWeek} of ${p.perWeek}`} className='font-mono text-xs font-bold text-zinc-950 flex items-center gap-1 shrink-0'>
+                    <span className='text-[10px] font-normal text-zinc-500 @sm:hidden'>best {best}{unit === 'week' ? 'w' : ''}</span>
                     <Flame className={`w-3.5 h-3.5 ${streak > 0 ? 'text-yellow' : 'text-zinc-300'}`} />
-                    {streak}
+                    {streak}{unit === 'week' ? 'w' : ''}
                   </p>
                 </div>
               </div>
