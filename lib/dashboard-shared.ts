@@ -31,17 +31,18 @@ export type DeadlineItem = {
 
 // Daily practices. 'english' is also ticked by the game sync (app/api/english);
 // the rest are manual. Ids are stored with each check-in: rename labels, not ids.
+// perWeek is Francis's own target, in days per week (Monday to Sunday).
 export const PRACTICES = [
-  { id: 'meditation', label: 'Meditation' },
-  { id: 'english-sprint', label: 'English Sprint' },
-  { id: 'english', label: 'English Games' },
-  { id: 'workout', label: 'Workout' },
-  { id: 'conversation', label: 'Conversation' },
-  { id: 'study', label: 'Study (PM, AI)' },
-  { id: 'interview', label: 'Interview Practice' },
-  { id: 'job-search', label: 'Job Search' },
-  { id: 'steps', label: '10,000 steps' },
-  { id: 'guitar', label: 'Guitar' },
+  { id: 'meditation', label: 'Meditation', perWeek: 7 },
+  { id: 'english-sprint', label: 'English Sprint', perWeek: 5 },
+  { id: 'english', label: 'English Games', perWeek: 7 },
+  { id: 'workout', label: 'Workout', perWeek: 5 },
+  { id: 'conversation', label: 'Conversation', perWeek: 5 },
+  { id: 'study', label: 'Study (PM, AI)', perWeek: 5 },
+  { id: 'interview', label: 'Interview Practice', perWeek: 4 },
+  { id: 'job-search', label: 'Job Search', perWeek: 5 },
+  { id: 'steps', label: '10,000 steps', perWeek: 7 },
+  { id: 'guitar', label: 'Guitar', perWeek: 3 },
 ] as const;
 export type PracticeId = (typeof PRACTICES)[number]['id'];
 // How far back check-ins are loaded, and can be corrected in the monthly view.
@@ -109,27 +110,61 @@ export function shortDay(date: string): string {
 
 // ---------- practice stats ----------
 
-export type PracticeStats = { last7: boolean[]; streak: number; best: number };
+// Streaks count days in a row for daily practices, and weeks on target in a
+// row for the others, so a rest day doesn't break them.
+export type PracticeStats = { last7: boolean[]; streak: number; best: number; unit: 'day' | 'week'; thisWeek: number };
 
-export function practiceStats(days: string[], today: string): PracticeStats {
-  const set = new Set(days);
-  const last7 = Array.from({ length: 7 }, (_, i) => set.has(addDays(today, i - 6)));
+export function mondayOf(day: string): string {
+  return addDays(day, -((new Date(`${day}T00:00:00Z`).getUTCDay() + 6) % 7));
+}
 
-  // Current streak: today doesn't break it until the day is over.
+const doneInWeek = (done: Set<string>, monday: string) =>
+  Array.from({ length: 7 }, (_, i) => addDays(monday, i)).filter((d) => done.has(d)).length;
+
+// Runs of consecutive dates, `step` days apart. The current run may end at
+// `now` or one step before it: the day or week in progress doesn't break it.
+function runs(dates: string[], now: string, step: number): { streak: number; best: number } {
+  const set = new Set(dates);
   let streak = 0;
-  let cursor = set.has(today) ? today : addDays(today, -1);
-  while (set.has(cursor)) {
-    streak++;
-    cursor = addDays(cursor, -1);
-  }
-
+  for (let c = set.has(now) ? now : addDays(now, -step); set.has(c); c = addDays(c, -step)) streak++;
   let best = 0;
   let run = 0;
   let prev: string | null = null;
   for (const d of [...set].sort()) {
-    run = prev && addDays(prev, 1) === d ? run + 1 : 1;
+    run = prev && addDays(prev, step) === d ? run + 1 : 1;
     best = Math.max(best, run);
     prev = d;
   }
-  return { last7, streak, best };
+  return { streak, best };
+}
+
+export function practiceStats(days: string[], today: string, perWeek: number): PracticeStats {
+  const done = new Set(days);
+  const last7 = Array.from({ length: 7 }, (_, i) => done.has(addDays(today, i - 6)));
+  const thisWeek = doneInWeek(done, mondayOf(today));
+  if (perWeek >= 7) return { last7, thisWeek, unit: 'day', ...runs(days, today, 1) };
+  const onTarget = [...new Set(days.map(mondayOf))].filter((m) => doneInWeek(done, m) >= perWeek);
+  return { last7, thisWeek, unit: 'week', ...runs(onTarget, mondayOf(today), 7) };
+}
+
+// How one month went against the weekly target. A week belongs to the month
+// its Sunday falls in. It counts once it is over, or as soon as it is on
+// target; the week a practice started in counts only if it was on target.
+export function monthRating(days: string[], month: string, today: string, perWeek: number) {
+  const done = new Set(days);
+  const start = [...done].sort()[0];
+  let weeks = 0;
+  let onTarget = 0;
+  let kept = 0;
+  if (start) {
+    for (let sunday = addDays(mondayOf(`${month}-01`), 6); sunday.startsWith(month); sunday = addDays(sunday, 7)) {
+      const monday = addDays(sunday, -6);
+      const n = doneInWeek(done, monday);
+      if (n < perWeek && (monday < start || sunday >= today)) continue;
+      weeks++;
+      if (n >= perWeek) onTarget++;
+      kept += Math.min(n, perWeek);
+    }
+  }
+  return { weeks, onTarget, percent: weeks ? Math.round((kept / (weeks * perWeek)) * 100) : null };
 }
