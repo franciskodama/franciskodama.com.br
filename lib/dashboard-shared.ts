@@ -44,6 +44,8 @@ export const PRACTICES = [
   { id: 'guitar', label: 'Guitar' },
 ] as const;
 export type PracticeId = (typeof PRACTICES)[number]['id'];
+// How far back check-ins are loaded, and can be corrected in the monthly view.
+export const CHECK_IN_DAYS = 400;
 
 export type WeatherNow = {
   condition: 'clear' | 'partly' | 'cloudy' | 'rain' | 'snow' | 'storm' | 'fog';

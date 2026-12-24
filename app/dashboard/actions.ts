@@ -7,6 +7,7 @@ import { getDb } from '@/lib/db';
 import { ottawaDate, toDbDate, fromDbDate } from '@/lib/dashboard-data';
 import {
   LANES,
+  CHECK_IN_DAYS,
   PRACTICES,
   PRIORITIES,
   TASK_MAX,
@@ -128,7 +129,7 @@ export async function setCheckIn(practiceId: string, day: string, done: boolean)
   await requireAdmin();
   if (!PRACTICES.some((p) => p.id === practiceId)) throw new Error('Invalid practice');
   const today = ottawaDate();
-  if (date(day) > today || day < addDays(today, -6)) throw new Error('Day out of range');
+  if (date(day) > today || day < addDays(today, -CHECK_IN_DAYS)) throw new Error('Day out of range');
   const key = { practiceId, day: toDbDate(day) };
   const db = getDb();
   if (done) {
