@@ -54,6 +54,7 @@ import {
   weekLabel,
 } from './mockData';
 import type { LinkGroup } from './mockData';
+import { PracticeMonth } from './PracticeMonth';
 import { useAutoReload } from './useAutoReload';
 import type { Site, SiteTraffic } from '@/lib/site-traffic';
 import type { SpendingSummary } from '@/lib/monkey-business';
@@ -530,6 +531,7 @@ function CalendarCard({ todayIndex, live }: { todayIndex: number; live: Calendar
 function PracticeCard({ initial, today }: { initial: Record<string, string[]>; today: string }) {
   const persist = usePersist();
   const [checkIns, setCheckIns] = useState(initial);
+  const [monthOpen, setMonthOpen] = useState(false);
 
   const toggle = (practiceId: string, day: string) => {
     const days = checkIns[practiceId] ?? [];
@@ -542,7 +544,22 @@ function PracticeCard({ initial, today }: { initial: Record<string, string[]>; t
   };
 
   return (
-    <Card slot='practice' title='Daily practice' icon={<Target className='w-4 h-4 text-brand' />} source='check-ins'>
+    <Card
+      slot='practice'
+      title='Daily practice'
+      icon={<Target className='w-4 h-4 text-brand' />}
+      source='check-ins'
+      action={
+        <button
+          onClick={() => setMonthOpen(true)}
+          aria-haspopup='dialog'
+          className='flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-gray-200 hover:border-black bg-white text-[11px] font-mono text-zinc-700 hover:text-black transition-colors cursor-pointer'
+        >
+          <CalendarDays className='w-3.5 h-3.5' /> Month
+        </button>
+      }
+    >
+      {monthOpen && <PracticeMonth checkIns={checkIns} today={today} onToggle={toggle} onClose={() => setMonthOpen(false)} />}
       {/* Two columns when the card is wide enough, filled top to bottom; there, 'best' moves to the tooltip. */}
       <div className='@container'>
       <ul

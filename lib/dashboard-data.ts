@@ -2,6 +2,7 @@ import 'server-only';
 import { getDb, hasDb } from './db';
 import { getWeather } from './weather';
 import {
+  CHECK_IN_DAYS,
   PRACTICES,
   TIME_ZONE,
   addDays,
@@ -87,7 +88,7 @@ export async function getDashboardData(): Promise<DashboardData> {
     }),
     db.deadline.findMany({ orderBy: { dueDate: 'asc' } }),
     db.checkIn.findMany({
-      where: { day: { gte: toDbDate(addDays(today.date, -400)) } },
+      where: { day: { gte: toDbDate(addDays(today.date, -CHECK_IN_DAYS)) } },
       select: { practiceId: true, day: true },
     }),
   ]);
