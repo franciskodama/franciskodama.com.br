@@ -598,7 +598,7 @@ function PracticeCard({ initial, today }: { initial: Record<string, string[]>; t
 }
 
 // Reusable link menu: grouped links, closes on outside click or Esc.
-// Internal links (starting with "/") open in the same tab; others open a new tab.
+// Every link opens a new tab, so the dashboard stays open in its own.
 function LinkMenu({
   label,
   icon,
@@ -652,22 +652,20 @@ function LinkMenu({
                 {groups.length > 1 && (
                   <p className='px-3 pt-1.5 pb-1 font-mono text-[10px] uppercase tracking-wider text-zinc-500'>{g.label}</p>
                 )}
-                {g.links.map((l) => {
-                  const internal = l.url.startsWith('/');
-                  return (
-                    <a
-                      key={l.url}
-                      role='menuitem'
-                      href={l.url}
-                      {...(internal ? {} : { target: '_blank', rel: 'noopener noreferrer' })}
-                      onClick={() => setOpen(false)}
-                      className='flex items-center justify-between gap-2 px-3 py-2 font-mono text-xs text-zinc-800 hover:bg-gray-50 hover:text-black'
-                    >
-                      {l.title}
-                      {!internal && <ExternalLink className='w-3 h-3 text-zinc-500 shrink-0' />}
-                    </a>
-                  );
-                })}
+                {g.links.map((l) => (
+                  <a
+                    key={l.url}
+                    role='menuitem'
+                    href={l.url}
+                    target='_blank'
+                    rel='noopener noreferrer'
+                    onClick={() => setOpen(false)}
+                    className='flex items-center justify-between gap-2 px-3 py-2 font-mono text-xs text-zinc-800 hover:bg-gray-50 hover:text-black'
+                  >
+                    {l.title}
+                    <ExternalLink className='w-3 h-3 text-zinc-500 shrink-0' />
+                  </a>
+                ))}
               </div>
             ))}
         </div>
