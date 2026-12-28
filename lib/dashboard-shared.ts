@@ -132,7 +132,7 @@ export function practicesToRemind(checkIns: Record<string, string[]>, today: str
     const done = new Set(checkIns[p.id] ?? []);
     const thisWeek = doneInWeek(done, monday);
     const due = p.perWeek >= 7 || p.perWeek - thisWeek >= daysLeft;
-    return p.remindAt <= hour && !done.has(today) && due ? [{ label: p.label, perWeek: p.perWeek, thisWeek }] : [];
+    return p.remindAt <= hour && !done.has(today) && due ? [{ id: p.id, label: p.label, perWeek: p.perWeek, thisWeek }] : [];
   });
 }
 
