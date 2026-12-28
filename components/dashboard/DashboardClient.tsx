@@ -140,7 +140,7 @@ function Card({
 }: {
   title: string;
   icon: React.ReactNode;
-  source: string;
+  source?: string; // left out when the action already names it
   slot?: string; // placement name for the wall layout (globals.css)
   action?: React.ReactNode;
   logo?: string; // small project logo shown before the source name
@@ -160,10 +160,12 @@ function Card({
         </h2>
         <div className='flex items-center gap-3'>
           {action}
-          <span className='text-[10px] font-mono uppercase tracking-wider text-zinc-500 whitespace-nowrap flex items-center gap-1.5'>
-            {logo && <Image src={logo} alt='' width={16} height={16} className='w-4 h-4 rounded-sm object-contain' />}
-            {source}
-          </span>
+          {source && (
+            <span className='text-[10px] font-mono uppercase tracking-wider text-zinc-500 whitespace-nowrap flex items-center gap-1.5'>
+              {logo && <Image src={logo} alt='' width={16} height={16} className='w-4 h-4 rounded-sm object-contain' />}
+              {source}
+            </span>
+          )}
           {mock && (
             <span
               title='Placeholder numbers: this card is not connected to its source yet'
@@ -477,7 +479,20 @@ function CalendarCard({ todayIndex, live }: { todayIndex: number; live: Calendar
     <Card slot='calendar'
       title={`This week · ${label}`}
       icon={<CalendarDays className='w-4 h-4 text-blue' />}
-      source='google calendar'
+      action={
+        <a
+          href='https://calendar.google.com/calendar/r/week'
+          target='_blank'
+          rel='noopener noreferrer'
+          title='Open Google Calendar in a new tab'
+          aria-label='Open Google Calendar in a new tab'
+          className='shrink-0 flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-gray-200 hover:border-black bg-white text-[11px] font-mono text-zinc-700 hover:text-black transition-colors'
+        >
+          <span className='sm:hidden'>Open</span>
+          <span className='hidden sm:inline'>Google Calendar</span>
+          <ExternalLink className='w-3 h-3' />
+        </a>
+      }
       mock={!live}
       className='lg:col-span-2'
     >
