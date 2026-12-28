@@ -778,16 +778,23 @@ function EnglishCard({ live }: { live: EnglishSummary | null }) {
                   </span>
                 </span>
               </div>
-              <div className='relative h-2 rounded-full bg-gray-100 overflow-hidden'>
-                <div className='absolute inset-y-0 left-0 bg-gray-300' style={{ width: `${g.before}%` }} />
-                <div className='absolute inset-y-0 left-0 bg-blue/80' style={{ width: `${g.now}%` }} />
+              <div className='relative h-2'>
+                <div className='absolute inset-0 rounded-full bg-gray-100 overflow-hidden'>
+                  <div className='h-full bg-blue/80' style={{ width: `${g.now}%` }} />
+                </div>
+                {/* Older score: taller than the bar, so it shows on blue and on grey */}
+                <div
+                  className='absolute -inset-y-0.5 w-0.5 -translate-x-1/2 bg-zinc-950'
+                  style={{ left: `${g.before}%` }}
+                  title={`Older half: ${g.before}%`}
+                />
               </div>
             </li>
           );
         })}
       </ul>
       <p className='font-mono text-[10px] text-zinc-500 mt-3'>
-        Grey: first half of your answers · Blue: recent half
+        Line: older half of your answers · Bar: recent half
         {live && <> · Synced {syncedLabel(live.syncedAt)}</>}
       </p>
     </Card>
