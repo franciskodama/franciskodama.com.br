@@ -17,6 +17,8 @@ function daysIn(month: string): string[] {
   return Array.from({ length: count }, (_, i) => `${month}-${String(i + 1).padStart(2, '0')}`);
 }
 
+const isWeekend = (day: string) => [0, 6].includes(new Date(`${day}T00:00:00Z`).getUTCDay());
+
 const intl = (date: string, options: Intl.DateTimeFormatOptions) =>
   new Date(`${date}T00:00:00Z`).toLocaleDateString('en-CA', { ...options, timeZone: 'UTC' });
 
@@ -61,7 +63,9 @@ export function PracticeMonth({
   if (gapsFirst) rows.sort((a, b) => (a.percent ?? 101) - (b.percent ?? 101));
   const row = 'grid lg:grid-cols-[9.5rem_1fr_17rem] items-center gap-x-4 gap-y-1.5';
   const stats = 'flex flex-wrap gap-x-3 lg:grid lg:grid-cols-4 lg:gap-x-2 font-mono text-[11px] lg:text-xs lg:text-right';
-  const cells = 'grid grid-cols-[repeat(16,minmax(0,1fr))] lg:grid-cols-[repeat(var(--days),minmax(0,1fr))] gap-1';
+  const cells = 'grid grid-cols-[repeat(16,minmax(0,1fr))] lg:grid-cols-[repeat(var(--days),minmax(0,1fr))]';
+  // The tint fills the whole slot around a day, so weekends join into one band.
+  const slot = (d: string) => `p-0.5 lg:py-1 ${isWeekend(d) ? 'bg-blue-100/60' : ''}`;
   const nav = 'p-1.5 rounded-sm border border-gray-200 text-zinc-800 cursor-pointer hover:border-black disabled:opacity-30 disabled:cursor-default disabled:hover:border-gray-200';
 
   return (
@@ -95,11 +99,11 @@ export function PracticeMonth({
           </div>
         </header>
 
-        <div className={`${row} hidden lg:grid mb-2`} aria-hidden='true'>
+        <div className={`${row} hidden lg:grid`} aria-hidden='true'>
           <span />
           <div className={cells}>
             {days.map((d) => (
-              <span key={d} className={`text-center font-mono text-[10px] leading-tight ${d === today ? 'font-bold text-brand' : 'text-zinc-500'}`}>
+              <span key={d} className={`text-center font-mono text-[10px] leading-tight pt-1 pb-1.5 ${isWeekend(d) ? 'bg-blue-100/60' : ''} ${d === today ? 'font-bold text-brand' : 'text-zinc-500'}`}>
                 {intl(d, { weekday: 'narrow' })}
                 <br />
                 {Number(d.slice(8))}
@@ -114,7 +118,7 @@ export function PracticeMonth({
           </div>
         </div>
 
-        <ul className='space-y-4 lg:space-y-2'>
+        <ul className='space-y-4 lg:space-y-0'>
           {rows.map((p) => {
             const { done, started } = p;
             return (
@@ -146,23 +150,24 @@ export function PracticeMonth({
                     const on = done.has(d);
                     const future = d > today;
                     return (
-                      <button
-                        key={d}
-                        onClick={() => onToggle(p.id, d)}
-                        disabled={future}
-                        aria-pressed={on}
-                        aria-label={`${p.label}, ${formatDate(d)}`}
-                        title={future ? undefined : `${intl(d, { weekday: 'short', month: 'short', day: 'numeric' })}: ${on ? 'done (click to undo)' : 'empty (click to fill in)'}`}
-                        className={`aspect-square rounded-xs border font-mono text-[9px] leading-none ${
-                          future
-                            ? 'border-transparent text-zinc-300'
-                            : on
-                              ? 'border-emerald-500 bg-emerald-500 text-white cursor-pointer hover:ring-1 hover:ring-zinc-500'
-                              : `text-zinc-500 cursor-pointer hover:ring-1 hover:ring-zinc-400 ${started && d >= started ? 'border-gray-200 bg-gray-200' : 'border-gray-100 bg-white'}`
-                        }`}
-                      >
-                        <span className='lg:hidden'>{Number(d.slice(8))}</span>
-                      </button>
+                      <div key={d} className={slot(d)}>
+                        <button
+                          onClick={() => onToggle(p.id, d)}
+                          disabled={future}
+                          aria-pressed={on}
+                          aria-label={`${p.label}, ${intl(d, { weekday: 'long' })}, ${formatDate(d)}`}
+                          title={future ? undefined : `${intl(d, { weekday: 'short', month: 'short', day: 'numeric' })}: ${on ? 'done (click to undo)' : 'empty (click to fill in)'}`}
+                          className={`block w-full aspect-square rounded-xs border font-mono text-[9px] leading-none ${
+                            future
+                              ? 'border-transparent text-zinc-300'
+                              : on
+                                ? 'border-emerald-500 bg-emerald-500 text-white cursor-pointer hover:ring-1 hover:ring-zinc-500'
+                                : `cursor-pointer hover:ring-1 hover:ring-zinc-400 ${started && d >= started ? 'border-gray-300 bg-gray-300 text-zinc-700' : 'border-gray-100 bg-white text-zinc-500'}`
+                          }`}
+                        >
+                          <span className='lg:hidden'>{Number(d.slice(8))}</span>
+                        </button>
+                      </div>
                     );
                   })}
                 </div>
@@ -171,7 +176,7 @@ export function PracticeMonth({
           })}
         </ul>
         <p className='mt-5 font-mono text-[10px] text-zinc-500'>
-Green: done · Grey: empty · White: before you started. Click a day to correct it.
+Green: done · Grey: empty · White: before you started · Blue band: weekend. Click a day to correct it.
           <br />
           Weeks: finished weeks on target, Monday to Sunday, in the month they end. Target: how much of it you did.
         </p>
