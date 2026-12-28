@@ -1,6 +1,7 @@
 'use server';
 
 import { updateTag } from 'next/cache';
+import { saveCheckIn } from '@/lib/check-in';
 import { requireAdmin } from '@/lib/admin';
 import { MORI_TAG, postMoriCheckIn, type MoriSummary } from '@/lib/monkey-mori';
 import { getDb } from '@/lib/db';
@@ -124,19 +125,13 @@ export async function renewDeadline(deadlineId: string): Promise<string> {
 
 // ---------- daily practice ----------
 
-// Only the last 7 days can be changed (the dots on the card).
+// Any day in the last CHECK_IN_DAYS can be changed (the monthly view).
 export async function setCheckIn(practiceId: string, day: string, done: boolean) {
   await requireAdmin();
   if (!PRACTICES.some((p) => p.id === practiceId)) throw new Error('Invalid practice');
   const today = ottawaDate();
   if (date(day) > today || day < addDays(today, -CHECK_IN_DAYS)) throw new Error('Day out of range');
-  const key = { practiceId, day: toDbDate(day) };
-  const db = getDb();
-  if (done) {
-    await db.checkIn.upsert({ where: { practiceId_day: key }, create: key, update: {} });
-  } else {
-    await db.checkIn.deleteMany({ where: key });
-  }
+  await saveCheckIn(practiceId, day, done);
 }
 
 // ---------- monkey mori ----------
