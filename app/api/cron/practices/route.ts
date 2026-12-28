@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getToday } from '@/lib/dashboard-data';
 import { isCronCall, sendToOwner } from '@/lib/email';
+import { trackEmail } from '@/lib/email-jobs';
 import { getOpenPractices, renderPracticeEmail } from '@/lib/practice-reminders';
 
 // Daily practice reminders at ?at=13 and ?at=16, Ottawa time. Vercel cron
@@ -26,15 +27,20 @@ export async function GET(req: NextRequest) {
   if (!dry && hour !== at) return NextResponse.json({ skipped: `not ${at}h in Ottawa (hour ${hour})` });
 
   const today = date ?? getToday(now).date;
-  const open = await getOpenPractices(today, at);
-  if (!open.length) return NextResponse.json({ sent: false, open: 0 });
+  if (dry) {
+    const open = await getOpenPractices(today, at);
+    if (!open.length) return NextResponse.json({ sent: false, open: 0 });
+    const email = renderPracticeEmail(open, today);
+    if (params.get('html') === '1') return new NextResponse(email.html, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+    return NextResponse.json({ subject: email.subject, text: email.text });
+  }
 
-  const email = renderPracticeEmail(open, today);
-  if (dry && params.get('html') === '1') return new NextResponse(email.html, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
-  if (dry) return NextResponse.json({ subject: email.subject, text: email.text });
-
-  // Vercel can fire a cron twice: one email per slot and day at most.
-  const failed = await sendToOwner(email, 'practices', `practices-${today}-${at}`);
-  if (failed) return NextResponse.json({ error: failed.error }, { status: failed.status });
-  return NextResponse.json({ sent: true, open: open.length });
+  return trackEmail(at === 13 ? 'practices-13' : 'practices-16', async () => {
+    const open = await getOpenPractices(today, at);
+    if (!open.length) return { result: 'quiet', body: { sent: false, open: 0 } };
+    // Vercel can fire a cron twice: one email per slot and day at most.
+    const failed = await sendToOwner(renderPracticeEmail(open, today), 'practices', `practices-${today}-${at}`);
+    if (failed) return { result: 'failed', body: { error: failed.error }, status: failed.status };
+    return { result: 'sent', body: { sent: true, open: open.length } };
+  });
 }

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { isCronCall, sendToOwner } from '@/lib/email';
+import { trackEmail } from '@/lib/email-jobs';
 import { getWeekReport, renderWeekEmail } from '@/lib/weekly-done';
 
 // Weekly "Done this week" email, Sundays at 1am Ottawa time.
@@ -20,13 +21,18 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ skipped: `not 1am in Ottawa (hour ${ottawaHour})` });
   }
 
-  const email = renderWeekEmail(await getWeekReport(now));
-  const tasks = email.total;
-  // ?dry=1&html=1 returns the email itself, to preview it in a browser.
-  if (dry && params.get('html') === '1') return new NextResponse(email.html, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
-  if (dry) return NextResponse.json({ subject: email.subject, text: email.text, tasks });
+  const render = async () => renderWeekEmail(await getWeekReport(now));
+  if (dry) {
+    const email = await render();
+    // ?dry=1&html=1 returns the email itself, to preview it in a browser.
+    if (params.get('html') === '1') return new NextResponse(email.html, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+    return NextResponse.json({ subject: email.subject, text: email.text, tasks: email.total });
+  }
 
-  const failed = await sendToOwner(email, 'weekly-done');
-  if (failed) return NextResponse.json({ error: failed.error }, { status: failed.status });
-  return NextResponse.json({ sent: true, tasks });
+  return trackEmail('weekly', async () => {
+    const email = await render();
+    const failed = await sendToOwner(email, 'weekly-done');
+    if (failed) return { result: 'failed', body: { error: failed.error }, status: failed.status };
+    return { result: 'sent', body: { sent: true, tasks: email.total } };
+  });
 }
