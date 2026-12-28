@@ -2,6 +2,10 @@
   "crons": [
     { "path": "/api/cron/weekly-done?slot=edt", "schedule": "0 5 * * 0" },
     { "path": "/api/cron/weekly-done?slot=est", "schedule": "0 6 * * 0" },
-    { "path": "/api/cron/life-admin", "schedule": "0 13 * * *" }
+    { "path": "/api/cron/life-admin", "schedule": "0 13 * * *" },
+    { "path": "/api/cron/practices?at=13&slot=edt", "schedule": "0 17 * * *" },
+    { "path": "/api/cron/practices?at=13&slot=est", "schedule": "0 18 * * *" },
+    { "path": "/api/cron/practices?at=16&slot=edt", "schedule": "0 20 * * *" },
+    { "path": "/api/cron/practices?at=16&slot=est", "schedule": "0 21 * * *" }
   ]
 }

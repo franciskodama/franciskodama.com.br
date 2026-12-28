@@ -33,16 +33,16 @@ export type DeadlineItem = {
 // the rest are manual. Ids are stored with each check-in: rename labels, not ids.
 // perWeek is Francis's own target, in days per week (Monday to Sunday).
 export const PRACTICES = [
-  { id: 'meditation', label: 'Meditation', perWeek: 7 },
-  { id: 'english-sprint', label: 'English Sprint', perWeek: 5 },
-  { id: 'english', label: 'English Games', perWeek: 7 },
-  { id: 'workout', label: 'Workout', perWeek: 5 },
-  { id: 'conversation', label: 'Conversation', perWeek: 5 },
-  { id: 'study', label: 'Study (PM, AI)', perWeek: 5 },
-  { id: 'interview', label: 'Interview Practice', perWeek: 4 },
-  { id: 'job-search', label: 'Job Search', perWeek: 5 },
-  { id: 'steps', label: '10,000 steps', perWeek: 7 },
-  { id: 'guitar', label: 'Guitar', perWeek: 3 },
+  { id: 'meditation', label: 'Meditation', perWeek: 7, remindAt: 13 },
+  { id: 'english-sprint', label: 'English Sprint', perWeek: 5, remindAt: 13 },
+  { id: 'english', label: 'English Games', perWeek: 7, remindAt: 13 },
+  { id: 'workout', label: 'Workout', perWeek: 5, remindAt: 13 },
+  { id: 'conversation', label: 'Conversation', perWeek: 5, remindAt: 13 },
+  { id: 'study', label: 'Study (PM, AI)', perWeek: 5, remindAt: 13 },
+  { id: 'interview', label: 'Interview Practice', perWeek: 4, remindAt: 13 },
+  { id: 'job-search', label: 'Job Search', perWeek: 5, remindAt: 16 },
+  { id: 'steps', label: '10,000 steps', perWeek: 7, remindAt: 16 },
+  { id: 'guitar', label: 'Guitar', perWeek: 3, remindAt: 16 },
 ] as const;
 export type PracticeId = (typeof PRACTICES)[number]['id'];
 // How far back check-ins are loaded, and can be corrected in the monthly view.
@@ -120,6 +120,21 @@ export function mondayOf(day: string): string {
 
 const doneInWeek = (done: Set<string>, monday: string) =>
   Array.from({ length: 7 }, (_, i) => addDays(monday, i)).filter((d) => done.has(d)).length;
+
+// Practices to remind about at 13h or 16h Ottawa time; 16h repeats whatever is
+// still open from 13h. Daily practices count every day. The others only when
+// there is no rest day to spare, and they keep going once the weekly target is
+// out of reach: the push is to do as much as possible that week.
+export function practicesToRemind(checkIns: Record<string, string[]>, today: string, hour: number) {
+  const monday = mondayOf(today);
+  const daysLeft = 7 - daysBetween(monday, today); // today included
+  return PRACTICES.flatMap((p) => {
+    const done = new Set(checkIns[p.id] ?? []);
+    const thisWeek = doneInWeek(done, monday);
+    const due = p.perWeek >= 7 || p.perWeek - thisWeek >= daysLeft;
+    return p.remindAt <= hour && !done.has(today) && due ? [{ label: p.label, perWeek: p.perWeek, thisWeek }] : [];
+  });
+}
 
 // Runs of consecutive dates, `step` days apart. The current run may end at
 // `now` or one step before it: the day or week in progress doesn't break it.
