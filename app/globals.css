@@ -44,8 +44,10 @@ body {
       'mori habits networth spending practice done'
       'calendar calendar calendar focus focus focus'
       'english english traffic traffic admin scratchpad';
-    /* Middle row gets extra height so the focus board has room for tickets. */
-    grid-template-rows: auto minmax(34rem, auto) auto;
+    /* The middle row takes the height left on the screen, so the page fits
+       without scrolling. Long lists in it scroll inside their card. */
+    grid-template-rows: auto minmax(26rem, 1fr) auto;
+    flex: 1;
     gap: 1.25rem;
   }
   .dash-wall > .dash-group {
@@ -53,6 +55,11 @@ body {
   }
   .dash-wall [data-slot] {
     grid-column: auto;
+  }
+  /* Their content must not stretch the middle row. */
+  .dash-wall [data-slot='calendar'],
+  .dash-wall [data-slot='focus'] {
+    contain: size;
   }
   .dash-wall [data-slot='mori'] { grid-area: mori; }
   .dash-wall [data-slot='habits'] { grid-area: habits; }

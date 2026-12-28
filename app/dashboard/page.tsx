@@ -12,6 +12,7 @@ import { getHabits } from '@/lib/handyforme';
 import { getMori } from '@/lib/monkey-mori';
 import { getCalendarWeek } from '@/lib/calendar';
 import { getEnglish } from '@/lib/english';
+import { getEmailHealth } from '@/lib/email-jobs';
 
 export const metadata = {
   title: 'Mission Control | Francis Kodama',
@@ -38,7 +39,7 @@ export default async function DashboardPage() {
   const hideValues = (await cookies()).get('dash-hide-values')?.value === '1';
 
   // Only fetched after the login check, so private data never loads for visitors.
-  const [portfolioTraffic, trezoTraffic, data, spending, netWorthLive, habitsLive, moriLive, calendarLive, englishLive] = await Promise.all([
+  const [portfolioTraffic, trezoTraffic, data, spending, netWorthLive, habitsLive, moriLive, calendarLive, englishLive, emails] = await Promise.all([
     getSiteTraffic('portfolio'),
     getSiteTraffic('trezo'),
     getDashboardData(),
@@ -48,6 +49,7 @@ export default async function DashboardPage() {
     getMori(),
     getCalendarWeek(),
     getEnglish(),
+    getEmailHealth(),
   ]);
 
   return (
@@ -61,6 +63,7 @@ export default async function DashboardPage() {
       moriLive={moriLive}
       calendarLive={calendarLive}
       englishLive={englishLive}
+      emails={emails}
       hideValues={hideValues}
       data={data}
     />
