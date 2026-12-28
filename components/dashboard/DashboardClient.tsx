@@ -63,6 +63,7 @@ import type { HabitSummary } from '@/lib/handyforme';
 import type { MoriSummary } from '@/lib/monkey-mori';
 import type { CalendarWeek } from '@/lib/calendar';
 import type { EnglishSummary } from '@/lib/english';
+import type { EmailHealth } from '@/lib/email-jobs';
 
 // "today, 14:32" or "Dec 15", Ottawa time.
 function syncedLabel(iso: string): string {
@@ -1573,6 +1574,7 @@ export function DashboardClient({
   moriLive,
   calendarLive,
   englishLive,
+  emails = null,
   hideValues = false,
   data,
 }: {
@@ -1584,6 +1586,7 @@ export function DashboardClient({
   moriLive: MoriSummary | null;
   calendarLive: CalendarWeek | null;
   englishLive: EnglishSummary | null;
+  emails?: EmailHealth | null; // null: could not be read
   hideValues?: boolean;
   traffic: Record<Site, SiteTraffic | null>;
   data: DashboardData;
@@ -1684,6 +1687,14 @@ export function DashboardClient({
           </div>
         )}
 
+        {emails && emails.problems.length > 0 && (
+          <div role='alert' className='bg-red-50 border-b border-red-200 px-4 py-2 text-center font-mono text-xs text-brand'>
+            {emails.problems
+              .map((p) => `${p.label} ${p.kind === 'failed' ? 'failed to send' : 'did not run'} (${formatDate(p.day)})`)
+              .join(' · ')}
+          </div>
+        )}
+
         <main className='flex-1 py-8 sm:py-12 wall:py-6 wall:flex wall:flex-col'>
           <div className='mx-auto px-4 sm:px-6 max-w-6xl 2xl:max-w-[100rem] wall:w-full wall:max-w-none wall:px-10 wall:[zoom:1.125] wall:flex-1 wall:flex wall:flex-col'>
             <div className='mb-8 wall:mb-5 flex flex-wrap items-end justify-between gap-x-6 gap-y-3'>
@@ -1727,6 +1738,7 @@ export function DashboardClient({
 
         <footer className='border-t border-gray-100 py-6 wall:py-3 text-center text-xs font-mono text-zinc-500 bg-white'>
           Mission Control · franciskodama.com.br
+          {emails && <> · Last email sent: {emails.lastSentAt ? syncedLabel(emails.lastSentAt) : 'none recorded yet'}</>}
         </footer>
       </div>
       </HideContext.Provider>

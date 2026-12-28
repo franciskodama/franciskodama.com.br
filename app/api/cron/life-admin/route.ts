@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { isCronCall, sendToOwner } from '@/lib/email';
+import { trackEmail } from '@/lib/email-jobs';
 import { getReminders, renderReminderEmail } from '@/lib/life-admin-reminders';
 
 // Life admin reminders. Runs daily at 13:00 UTC (8am Ottawa in winter, 9am
@@ -17,15 +18,20 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: 'date needs dry=1 and YYYY-MM-DD' }, { status: 400 });
   }
 
-  const reminders = await getReminders(date ?? undefined);
-  if (!reminders.due.length) return NextResponse.json({ sent: false, due: 0 });
+  if (dry) {
+    const reminders = await getReminders(date ?? undefined);
+    if (!reminders.due.length) return NextResponse.json({ sent: false, due: 0 });
+    const email = renderReminderEmail(reminders);
+    if (params.get('html') === '1') return new NextResponse(email.html, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+    return NextResponse.json({ subject: email.subject, text: email.text });
+  }
 
-  const email = renderReminderEmail(reminders);
-  if (dry && params.get('html') === '1') return new NextResponse(email.html, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
-  if (dry) return NextResponse.json({ subject: email.subject, text: email.text });
-
-  // Vercel can fire a cron twice: one email per day at most.
-  const failed = await sendToOwner(email, 'life-admin', `life-admin-${reminders.today}`);
-  if (failed) return NextResponse.json({ error: failed.error }, { status: failed.status });
-  return NextResponse.json({ sent: true, due: reminders.due.length });
+  return trackEmail('life-admin', async () => {
+    const reminders = await getReminders();
+    if (!reminders.due.length) return { result: 'quiet', body: { sent: false, due: 0 } };
+    // Vercel can fire a cron twice: one email per day at most.
+    const failed = await sendToOwner(renderReminderEmail(reminders), 'life-admin', `life-admin-${reminders.today}`);
+    if (failed) return { result: 'failed', body: { error: failed.error }, status: failed.status };
+    return { result: 'sent', body: { sent: true, due: reminders.due.length } };
+  });
 }
