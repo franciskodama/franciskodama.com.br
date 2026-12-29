@@ -103,6 +103,9 @@ export const cheatSheets: CheatSheet[] = [
   { title: 'Sentence Order', url: 'https://claude.ai/artifact/P2VLzfabdQL4XXo1y3bY66', gameId: 'sentences' },
 ];
 
+// Every command of the English games, on one page
+export const englishCommandsUrl = 'https://claude.ai/artifact/EK7Z7ryXCaxtLSxcV4Ehgc';
+
 // Header "Links" menu: add one line per link. English is filled from cheatSheets.
 export type QuickLink = { title: string; url: string };
 export type LinkGroup = { label: string; links: QuickLink[] };
