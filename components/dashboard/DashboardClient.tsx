@@ -34,6 +34,7 @@ import {
   StickyNote,
   Sun,
   Target,
+  Terminal,
   TrendingDown,
   TrendingUp,
   Trash2,
@@ -45,6 +46,7 @@ import {
 import {
   calendar,
   cheatSheets,
+  englishCommandsUrl,
   english,
   habit,
   linkGroups,
@@ -132,6 +134,7 @@ function Card({
   title,
   icon,
   source,
+  sourceOnPhone = true,
   action,
   className = '',
   mock = false,
@@ -142,6 +145,7 @@ function Card({
   title: string;
   icon: React.ReactNode;
   source?: string; // left out when the action already names it
+  sourceOnPhone?: boolean; // false when the header has no room for it on phones
   slot?: string; // placement name for the wall layout (globals.css)
   action?: React.ReactNode;
   logo?: string; // small project logo shown before the source name
@@ -162,7 +166,9 @@ function Card({
         <div className='flex items-center gap-3'>
           {action}
           {source && (
-            <span className='text-[10px] font-mono uppercase tracking-wider text-zinc-500 whitespace-nowrap flex items-center gap-1.5'>
+            <span
+              className={`text-[10px] font-mono uppercase tracking-wider text-zinc-500 whitespace-nowrap items-center gap-1.5 ${sourceOnPhone ? 'flex' : 'hidden sm:flex'}`}
+            >
               {logo && <Image src={logo} alt='' width={16} height={16} className='w-4 h-4 rounded-sm object-contain' />}
               {source}
             </span>
@@ -637,11 +643,13 @@ function LinkMenu({
   icon,
   groups,
   showCount = false,
+  compact = false,
 }: {
   label: string;
   icon: React.ReactNode;
   groups: LinkGroup[];
   showCount?: boolean;
+  compact?: boolean; // icon and count only on phones
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -666,10 +674,11 @@ function LinkMenu({
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
         aria-haspopup='menu'
-        className='flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-gray-200 hover:border-black bg-white text-[11px] font-mono text-zinc-700 hover:text-black transition-colors cursor-pointer'
+        aria-label={compact ? label : undefined}
+        className='shrink-0 flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-gray-200 hover:border-black bg-white text-[11px] font-mono text-zinc-700 hover:text-black transition-colors cursor-pointer'
       >
         {icon}
-        {label}
+        <span className={compact ? 'hidden sm:inline whitespace-nowrap' : undefined}>{label}</span>
         {showCount && <span className='text-zinc-500'>{groups.reduce((n, g) => n + g.links.length, 0)}</span>}
         <ChevronDown className={`w-3 h-3 transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
@@ -715,14 +724,30 @@ function EnglishCard({ live }: { live: EnglishSummary | null }) {
       title='English progress'
       icon={<Languages className='w-4 h-4 text-blue' />}
       source='english-coach'
+      sourceOnPhone={false}
       mock={!live}
       action={
-        <LinkMenu
-          label='Cheat sheets'
-          icon={<BookOpen className='w-3.5 h-3.5' />}
-          groups={[{ label: 'English', links: cheatSheets }]}
-          showCount
-        />
+        <div className='flex items-center gap-2'>
+          <a
+            href={englishCommandsUrl}
+            target='_blank'
+            rel='noopener noreferrer'
+            title='Open the game commands in a new tab'
+            aria-label='Open the game commands in a new tab'
+            className='shrink-0 flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-gray-200 hover:border-black bg-white text-[11px] font-mono text-zinc-700 hover:text-black transition-colors'
+          >
+            <Terminal className='w-3.5 h-3.5' />
+            Commands
+            <ExternalLink className='hidden sm:block w-3 h-3' />
+          </a>
+          <LinkMenu
+            label='Cheat sheets'
+            icon={<BookOpen className='w-3.5 h-3.5' />}
+            groups={[{ label: 'English', links: cheatSheets }]}
+            showCount
+            compact
+          />
+        </div>
       }
       className='lg:col-span-2'
     >
