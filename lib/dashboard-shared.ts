@@ -19,7 +19,7 @@ export type Priority = (typeof PRIORITIES)[number]['id'];
 
 export const TASK_MAX = 200; // characters in a focus board ticket
 
-export type BoardTask = { id: string; text: string; lane: Lane; priority?: Priority; doneOn?: string };
+export type BoardTask = { id: string; text: string; lane: Lane; priority?: Priority; nextStep?: string; doneOn?: string };
 
 export type DeadlineItem = {
   id: string;

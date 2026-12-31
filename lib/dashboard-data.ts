@@ -96,12 +96,13 @@ export async function getDashboardData(): Promise<DashboardData> {
   const board: BoardTask[] = [];
   for (const t of tasks) {
     const priority = (t.priority ?? undefined) as Priority | undefined;
+    const nextStep = t.nextStep ?? undefined;
     if (t.doneAt) {
       const doneDate = ottawaDate(t.doneAt);
       if (doneDate < monday) continue;
-      board.push({ id: t.id, text: t.text, lane: t.lane as Lane, priority, doneOn: shortDay(doneDate) });
+      board.push({ id: t.id, text: t.text, lane: t.lane as Lane, priority, nextStep, doneOn: shortDay(doneDate) });
     } else {
-      board.push({ id: t.id, text: t.text, lane: t.lane as Lane, priority });
+      board.push({ id: t.id, text: t.text, lane: t.lane as Lane, priority, nextStep });
     }
   }
 

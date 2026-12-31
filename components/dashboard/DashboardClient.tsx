@@ -870,32 +870,76 @@ const PRIORITY_LOOK: Record<Priority, string> = {
   important: 'bg-yellow-100 border-yellow-400 hover:border-yellow-600',
 };
 
-// Inline ticket editor. Enter or clicking away saves, Escape cancels.
-function EditTask({ text, onSave, onClose }: { text: string; onSave: (text: string) => void; onClose: () => void }) {
+type TaskField = 'text' | 'nextStep';
+
+const editFieldClass =
+  'w-full field-sizing-content resize-none rounded-sm bg-white font-mono leading-snug outline outline-1 outline-offset-2 outline-black';
+
+// Inline ticket editor: the task and its next step. Enter or clicking away saves both, Escape cancels.
+function EditTask({
+  task,
+  focus,
+  onSave,
+  onClose,
+}: {
+  task: BoardTask;
+  focus: TaskField;
+  onSave: (text: string, nextStep: string) => void;
+  onClose: () => void;
+}) {
   const finished = useRef(false); // closing also blurs the field: finish only once
-  const finish = (value: string | null) => {
+  const textRef = useRef<HTMLTextAreaElement>(null);
+  const nextRef = useRef<HTMLTextAreaElement>(null);
+  const savedNext = task.nextStep ?? '';
+
+  const finish = (save: boolean) => {
     if (finished.current) return;
     finished.current = true;
-    const next = value?.replace(/\s+/g, ' ').trim();
-    if (next && next !== text) onSave(next);
+    const clean = (el: HTMLTextAreaElement | null) => (el?.value ?? '').replace(/\s+/g, ' ').trim();
+    const text = clean(textRef.current) || task.text; // a ticket can't be empty
+    const nextStep = clean(nextRef.current);
+    if (save && (text !== task.text || nextStep !== savedNext)) onSave(text, nextStep);
     onClose();
   };
+  const cursorToEnd = (e: React.FocusEvent<HTMLTextAreaElement>) => {
+    const end = e.currentTarget.value.length;
+    e.currentTarget.setSelectionRange(end, end);
+  };
+
   return (
-    <textarea
-      autoFocus
-      defaultValue={text}
-      maxLength={TASK_MAX}
-      aria-label='Edit task'
-      onFocus={(e) => e.currentTarget.setSelectionRange(text.length, text.length)}
-      onBlur={(e) => finish(e.currentTarget.value)}
+    <div
+      className='flex-1 min-w-0 flex flex-col gap-2.5'
+      onBlur={(e) => {
+        // Moving between the two fields keeps the editor open.
+        if (!e.currentTarget.contains(e.relatedTarget)) finish(true);
+      }}
       onKeyDown={(e) => {
         if (e.nativeEvent.isComposing) return;
         if (e.key !== 'Enter' && e.key !== 'Escape') return;
         e.preventDefault();
-        finish(e.key === 'Enter' ? e.currentTarget.value : null);
+        finish(e.key === 'Enter');
       }}
-      className='flex-1 min-w-0 field-sizing-content resize-none rounded-sm bg-white font-mono text-[11px] text-zinc-900 leading-snug outline outline-1 outline-offset-2 outline-black'
-    />
+    >
+      <textarea
+        ref={textRef}
+        autoFocus={focus === 'text'}
+        defaultValue={task.text}
+        maxLength={TASK_MAX}
+        aria-label='Edit task'
+        onFocus={cursorToEnd}
+        className={`${editFieldClass} text-[11px] text-zinc-900`}
+      />
+      <textarea
+        ref={nextRef}
+        autoFocus={focus === 'nextStep'}
+        defaultValue={savedNext}
+        maxLength={TASK_MAX}
+        aria-label='Next step'
+        placeholder='Next step...'
+        onFocus={cursorToEnd}
+        className={`${editFieldClass} text-[10px] text-zinc-700 placeholder:text-zinc-500`}
+      />
+    </div>
   );
 }
 
@@ -914,6 +958,11 @@ function FocusSection({ initial, today }: { initial: BoardTask[]; today: TodayIn
     if (list) list.scrollTop = list.scrollHeight;
   }, [tasks]);
   const [editId, setEditId] = useState<string | null>(null);
+  const [editField, setEditField] = useState<TaskField>('text');
+  const startEdit = (id: string, field: TaskField = 'text') => {
+    setEditField(field);
+    setEditId(id);
+  };
 
   const move = (id: string, lane: Lane) => {
     const task = tasks.find((t) => t.id === id);
@@ -936,9 +985,9 @@ function FocusSection({ initial, today }: { initial: BoardTask[]; today: TodayIn
     setTasks((prev) => [...prev, { id, text, lane }]);
     persist(() => addTaskAction(id, text, lane));
   };
-  const edit = (id: string, text: string) => {
-    setTasks((prev) => prev.map((t) => (t.id === id ? { ...t, text } : t)));
-    persist(() => editTaskAction(id, text));
+  const edit = (id: string, text: string, nextStep: string) => {
+    setTasks((prev) => prev.map((t) => (t.id === id ? { ...t, text, nextStep: nextStep || undefined } : t)));
+    persist(() => editTaskAction(id, text, nextStep));
   };
   const setPriority = (id: string, priority: Priority | null) => {
     setTasks((prev) => prev.map((t) => (t.id === id ? { ...t, priority: priority ?? undefined } : t)));
@@ -1025,15 +1074,31 @@ function FocusSection({ initial, today }: { initial: BoardTask[]; today: TodayIn
                         className='mt-0.5 accent-black cursor-pointer shrink-0'
                       />
                       {editId === t.id ? (
-                        <EditTask text={t.text} onSave={(text) => edit(t.id, text)} onClose={() => setEditId(null)} />
+                        <EditTask
+                          task={t}
+                          focus={editField}
+                          onSave={(text, nextStep) => edit(t.id, text, nextStep)}
+                          onClose={() => setEditId(null)}
+                        />
                       ) : (
                         <span
-                          onDoubleClick={() => setEditId(t.id)}
+                          onDoubleClick={() => startEdit(t.id)}
                           title='Double-click to edit'
                           className='font-mono text-[11px] text-zinc-900 leading-snug flex-1 min-w-0 wrap-anywhere'
                         >
                           {t.priority && <span className='sr-only'>{t.priority}: </span>}
                           {t.text}
+                          {t.nextStep && (
+                            <span
+                              onDoubleClick={(e) => {
+                                e.stopPropagation();
+                                startEdit(t.id, 'nextStep');
+                              }}
+                              className='block mt-1 text-[10px] text-zinc-600'
+                            >
+                              → Next: {t.nextStep}
+                            </span>
+                          )}
                         </span>
                       )}
                       {/* On wider screens the buttons float over the ticket on hover, so the text keeps the full width. */}
@@ -1043,9 +1108,9 @@ function FocusSection({ initial, today }: { initial: BoardTask[]; today: TodayIn
                         }`}
                       >
                         <button
-                          onClick={() => setEditId(t.id)}
+                          onClick={() => startEdit(t.id)}
                           aria-label={`Edit "${t.text}"`}
-                          title='Edit'
+                          title='Edit the ticket or its next step'
                           className='hover:text-black cursor-pointer'
                         >
                           <Pencil className='w-3 h-3' />

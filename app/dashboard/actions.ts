@@ -68,9 +68,13 @@ export async function moveTask(taskId: string, taskLane: Lane) {
   await getDb().task.update({ where: { id: id(taskId) }, data: { lane: lane(taskLane), movedAt: new Date() } });
 }
 
-export async function editTask(taskId: string, taskText: string) {
+// An empty next step removes the line.
+export async function editTask(taskId: string, taskText: string, nextStep: string) {
   await requireAdmin();
-  await getDb().task.update({ where: { id: id(taskId) }, data: { text: text(taskText, TASK_MAX) } });
+  await getDb().task.update({
+    where: { id: id(taskId) },
+    data: { text: text(taskText, TASK_MAX), nextStep: text(nextStep, TASK_MAX, false) || null },
+  });
 }
 
 export async function setTaskPriority(taskId: string, taskPriority: Priority | null) {
