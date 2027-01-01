@@ -59,6 +59,7 @@ import {
 import type { LinkGroup } from './mockData';
 import { PracticeMonth } from './PracticeMonth';
 import { useAutoReload } from './useAutoReload';
+import { SHOW_MINUTES, useHiddenValues } from './useHiddenValues';
 import type { Site, SiteTraffic } from '@/lib/site-traffic';
 import type { SpendingSummary } from '@/lib/monkey-business';
 import type { NetWorthSummary } from '@/lib/trezo';
@@ -119,9 +120,7 @@ const SaveErrorContext = createContext(false); // dialogs cover the page's own e
 const SAVE_ERROR = 'A change was not saved. Reload the page to see what is stored.';
 
 // "Hide values" toggle in the top bar: masks private numbers (habit names,
-// net worth, spending amounts). Remembered in a cookie so the server renders
-// the page already hidden, with no flash of real values on reload.
-const HIDE_VALUES_COOKIE = 'dash-hide-values';
+// net worth, spending amounts). See useHiddenValues for when they hide again.
 const HideContext = createContext(false);
 const useHidden = () => useContext(HideContext);
 const MASK = '••••••';
@@ -1767,7 +1766,6 @@ export function DashboardClient({
   calendarLive,
   englishLive,
   emails = null,
-  hideValues = false,
   data,
 }: {
   userName?: string | null;
@@ -1779,7 +1777,6 @@ export function DashboardClient({
   calendarLive: CalendarWeek | null;
   englishLive: EnglishSummary | null;
   emails?: EmailHealth | null; // null: could not be read
-  hideValues?: boolean;
   traffic: Record<Site, SiteTraffic | null>;
   data: DashboardData;
 }) {
@@ -1813,14 +1810,7 @@ export function DashboardClient({
 
   useAutoReload(pending > 0 || saveError);
 
-  const [hidden, setHidden] = useState(hideValues);
-  const toggleHidden = () => {
-    const next = !hidden;
-    setHidden(next);
-    document.cookie = next
-      ? `${HIDE_VALUES_COOKIE}=1; path=/; max-age=31536000; samesite=lax`
-      : `${HIDE_VALUES_COOKIE}=; path=/; max-age=0; samesite=lax`;
-  };
+  const { hidden, toggle: toggleHidden } = useHiddenValues();
 
   return (
     <PersistContext.Provider value={persist}>
@@ -1850,7 +1840,7 @@ export function DashboardClient({
               onClick={toggleHidden}
               aria-pressed={hidden}
               aria-label={hidden ? 'Show values' : 'Hide values'}
-              title={hidden ? 'Show values' : 'Hide values'}
+              title={hidden ? `Show values for ${SHOW_MINUTES} minutes` : `Hide values (they hide by themselves after ${SHOW_MINUTES} minutes)`}
               className={`flex items-center justify-center w-7 h-7 rounded-full border bg-white transition-colors cursor-pointer ${
                 hidden ? 'border-black text-black' : 'border-gray-200 text-zinc-700 hover:border-black hover:text-black'
               }`}
