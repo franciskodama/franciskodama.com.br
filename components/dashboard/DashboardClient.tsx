@@ -26,6 +26,7 @@ import {
   Languages,
   Link2,
   LogOut,
+  Maximize2,
   Pencil,
   Plus,
   Receipt,
@@ -114,6 +115,8 @@ import {
 // Runs a Server Action when the database is connected; a no-op on mock data.
 type Persist = <T>(fn: () => Promise<T>, onDone?: (result: T) => void) => void;
 const PersistContext = createContext<Persist>(() => {});
+const SaveErrorContext = createContext(false); // dialogs cover the page's own error bar
+const SAVE_ERROR = 'A change was not saved. Reload the page to see what is stored.';
 
 // "Hide values" toggle in the top bar: masks private numbers (habit names,
 // net worth, spending amounts). Remembered in a cookie so the server renders
@@ -854,6 +857,7 @@ function AddTask({ onAdd }: { onAdd: (text: string) => void }) {
       onKeyDown={(e) => {
         if (e.key === 'Enter') submit();
         if (e.key === 'Escape') {
+          e.preventDefault(); // only leaves this field, not the expanded board
           setText('');
           setEditing(false);
         }
@@ -870,32 +874,117 @@ const PRIORITY_LOOK: Record<Priority, string> = {
   important: 'bg-yellow-100 border-yellow-400 hover:border-yellow-600',
 };
 
-// Inline ticket editor. Enter or clicking away saves, Escape cancels.
-function EditTask({ text, onSave, onClose }: { text: string; onSave: (text: string) => void; onClose: () => void }) {
+type TaskField = 'text' | 'nextStep';
+
+const editFieldClass =
+  'w-full field-sizing-content resize-none rounded-sm bg-white font-mono leading-snug outline outline-1 outline-offset-2 outline-black';
+
+// Inline ticket editor: the task and its next step. Enter or clicking away saves both, Escape cancels.
+function EditTask({
+  task,
+  focus,
+  onSave,
+  onClose,
+}: {
+  task: BoardTask;
+  focus: TaskField;
+  onSave: (text: string, nextStep: string) => void;
+  onClose: () => void;
+}) {
   const finished = useRef(false); // closing also blurs the field: finish only once
-  const finish = (value: string | null) => {
+  const textRef = useRef<HTMLTextAreaElement>(null);
+  const nextRef = useRef<HTMLTextAreaElement>(null);
+  const savedNext = task.nextStep ?? '';
+
+  const finish = (save: boolean) => {
     if (finished.current) return;
     finished.current = true;
-    const next = value?.replace(/\s+/g, ' ').trim();
-    if (next && next !== text) onSave(next);
+    const clean = (el: HTMLTextAreaElement | null) => (el?.value ?? '').replace(/\s+/g, ' ').trim();
+    const text = clean(textRef.current) || task.text; // a ticket can't be empty
+    const nextStep = clean(nextRef.current);
+    if (save && (text !== task.text || nextStep !== savedNext)) onSave(text, nextStep);
     onClose();
   };
+  const cursorToEnd = (e: React.FocusEvent<HTMLTextAreaElement>) => {
+    const end = e.currentTarget.value.length;
+    e.currentTarget.setSelectionRange(end, end);
+  };
+
   return (
-    <textarea
-      autoFocus
-      defaultValue={text}
-      maxLength={TASK_MAX}
-      aria-label='Edit task'
-      onFocus={(e) => e.currentTarget.setSelectionRange(text.length, text.length)}
-      onBlur={(e) => finish(e.currentTarget.value)}
+    <div
+      className='flex-1 min-w-0 flex flex-col gap-2.5'
+      onBlur={(e) => {
+        // Moving between the two fields keeps the editor open.
+        if (!e.currentTarget.contains(e.relatedTarget)) finish(true);
+      }}
       onKeyDown={(e) => {
         if (e.nativeEvent.isComposing) return;
         if (e.key !== 'Enter' && e.key !== 'Escape') return;
         e.preventDefault();
-        finish(e.key === 'Enter' ? e.currentTarget.value : null);
+        finish(e.key === 'Enter');
       }}
-      className='flex-1 min-w-0 field-sizing-content resize-none rounded-sm bg-white font-mono text-[11px] text-zinc-900 leading-snug outline outline-1 outline-offset-2 outline-black'
-    />
+    >
+      <textarea
+        ref={textRef}
+        autoFocus={focus === 'text'}
+        defaultValue={task.text}
+        maxLength={TASK_MAX}
+        aria-label='Edit task'
+        onFocus={cursorToEnd}
+        className={`${editFieldClass} text-[11px] text-zinc-900`}
+      />
+      <textarea
+        ref={nextRef}
+        autoFocus={focus === 'nextStep'}
+        defaultValue={savedNext}
+        maxLength={TASK_MAX}
+        aria-label='Next step'
+        placeholder='Next step...'
+        onFocus={cursorToEnd}
+        className={`${editFieldClass} text-[10px] text-zinc-700 placeholder:text-zinc-500`}
+      />
+    </div>
+  );
+}
+
+// The whole board in a large window, so every column can be read at once.
+function ExpandedBoard({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const saveError = useContext(SaveErrorContext);
+  useEffect(() => {
+    const dialog = ref.current;
+    if (dialog && !dialog.open) dialog.showModal();
+  }, []);
+  return (
+    <dialog
+      ref={ref}
+      aria-label={title}
+      onClose={onClose}
+      onClick={(e) => e.target === e.currentTarget && ref.current?.close()}
+      className='m-auto w-[calc(100%-2rem)] max-w-[2400px] max-h-[calc(100dvh-2rem)] open:flex flex-col rounded-sm border border-gray-200 bg-white shadow-lg backdrop:bg-black/40'
+    >
+      <div className='p-5 sm:p-6 flex flex-col flex-1 min-h-0'>
+        <header className='flex items-center justify-between gap-3 mb-4'>
+          <h2 className='font-mono text-sm font-bold text-zinc-900 flex items-center gap-2'>
+            <Target className='w-4 h-4 text-brand' />
+            {title}
+          </h2>
+          <button
+            onClick={() => ref.current?.close()}
+            aria-label='Close'
+            className='p-1.5 rounded-sm border border-gray-200 text-zinc-800 cursor-pointer hover:border-black'
+          >
+            <X className='w-3.5 h-3.5' />
+          </button>
+        </header>
+        {saveError && (
+          <p role='alert' className='mb-3 rounded-sm border border-red-200 bg-red-50 px-3 py-2 font-mono text-xs text-brand'>
+            {SAVE_ERROR}
+          </p>
+        )}
+        {children}
+      </div>
+    </dialog>
   );
 }
 
@@ -914,6 +1003,19 @@ function FocusSection({ initial, today }: { initial: BoardTask[]; today: TodayIn
     if (list) list.scrollTop = list.scrollHeight;
   }, [tasks]);
   const [editId, setEditId] = useState<string | null>(null);
+  const [editField, setEditField] = useState<TaskField>('text');
+  const startEdit = (id: string, field: TaskField = 'text') => {
+    setEditField(field);
+    setEditId(id);
+  };
+
+  // Expanded view: null when closed. `card` keeps the card's height while its columns are away.
+  const [expanded, setExpanded] = useState<{ card: number; width: number; height: number } | null>(null);
+  const lanesRef = useRef<HTMLDivElement>(null);
+  const expand = () => {
+    setEditId(null);
+    setExpanded({ card: lanesRef.current?.offsetHeight ?? 0, width: window.innerWidth, height: window.innerHeight });
+  };
 
   const move = (id: string, lane: Lane) => {
     const task = tasks.find((t) => t.id === id);
@@ -936,9 +1038,9 @@ function FocusSection({ initial, today }: { initial: BoardTask[]; today: TodayIn
     setTasks((prev) => [...prev, { id, text, lane }]);
     persist(() => addTaskAction(id, text, lane));
   };
-  const edit = (id: string, text: string) => {
-    setTasks((prev) => prev.map((t) => (t.id === id ? { ...t, text } : t)));
-    persist(() => editTaskAction(id, text));
+  const edit = (id: string, text: string, nextStep: string) => {
+    setTasks((prev) => prev.map((t) => (t.id === id ? { ...t, text, nextStep: nextStep || undefined } : t)));
+    persist(() => editTaskAction(id, text, nextStep));
   };
   const setPriority = (id: string, priority: Priority | null) => {
     setTasks((prev) => prev.map((t) => (t.id === id ? { ...t, priority: priority ?? undefined } : t)));
@@ -952,154 +1054,212 @@ function FocusSection({ initial, today }: { initial: BoardTask[]; today: TodayIn
   const open = tasks.filter((t) => !t.doneOn);
   const done = tasks.filter((t) => t.doneOn);
 
+  const title = `Focus board · Week ${today.isoWeek}`;
+  // A column that would not fit in the window shows its tickets in two columns (about 44px each).
+  const splits = (count: number) =>
+    !!expanded && expanded.width >= 1200 && count * 44 > expanded.height - 210;
+
+  const lanes = (
+    <div
+      ref={lanesRef}
+      className={`grid grid-cols-1 sm:grid-cols-3 gap-3 flex-1 ${
+        expanded ? 'min-h-0 grid-rows-[minmax(0,1fr)]' : 'wall:min-h-0 wall:auto-rows-[minmax(0,1fr)]'
+      }`}
+    >
+      {LANES.map((lane) => {
+        const items = open.filter((t) => t.lane === lane.id);
+        const over = lane.id === 'today' && items.length > TODAY_LIMIT;
+        return (
+          <div
+            key={lane.id}
+            onDragOver={(e) => {
+              e.preventDefault();
+              setOverLane(lane.id);
+            }}
+            onDragLeave={() => setOverLane((l) => (l === lane.id ? null : l))}
+            onDrop={(e) => {
+              e.preventDefault();
+              const id = e.dataTransfer.getData('text/plain') || dragId;
+              if (id) move(id, lane.id);
+              setDragId(null);
+              setOverLane(null);
+            }}
+            className={`rounded-sm border p-2 flex flex-col gap-1.5 transition-colors ${expanded ? 'min-h-0' : 'min-h-40 wall:min-h-0'} ${
+              overLane === lane.id ? 'border-black bg-gray-100' : 'border-gray-100 bg-gray-50'
+            }`}
+          >
+            <div className='flex items-center justify-between px-1 pt-0.5 pb-1'>
+              <span className='font-mono text-[11px] font-semibold text-zinc-700 uppercase tracking-wider'>
+                {lane.label}
+              </span>
+              <span className={`font-mono text-[10px] ${over ? 'text-amber-600 font-semibold' : 'text-zinc-500'}`}>
+                {lane.id === 'today' ? `${items.length}/${TODAY_LIMIT}` : items.length}
+              </span>
+            </div>
+            {/* Scrolls on the wall layout and when expanded; Add stays visible below it */}
+            <div
+              ref={(el) => {
+                lists.current[lane.id] = el;
+              }}
+              className={
+                expanded
+                  ? 'min-h-0 overflow-y-auto [scrollbar-width:thin]'
+                  : 'wall:min-h-0 wall:overflow-y-auto wall:[scrollbar-width:thin]'
+              }
+            >
+              {/* Own wrapper: text columns inside a scroller would overflow sideways */}
+              <div
+                className={
+                  splits(items.length)
+                    ? 'columns-2 gap-1.5 *:mb-1.5 *:break-inside-avoid'
+                    : 'flex flex-col gap-1.5'
+                }
+              >
+              {items.map((t) => (
+                <div
+                  key={t.id}
+                  draggable={editId !== t.id}
+                  onDragStart={(e) => {
+                    e.dataTransfer.setData('text/plain', t.id);
+                    e.dataTransfer.effectAllowed = 'move';
+                    setDragId(t.id);
+                  }}
+                  onDragEnd={() => {
+                    setDragId(null);
+                    setOverLane(null);
+                  }}
+                  className={`group relative border rounded-sm px-2 py-2 flex items-start gap-2 cursor-grab active:cursor-grabbing shadow-2xs ${
+                    t.priority ? PRIORITY_LOOK[t.priority] : 'bg-white border-gray-200 hover:border-zinc-400'
+                  } ${
+                    dragId === t.id ? 'opacity-40' : ''
+                  }`}
+                >
+                  <input
+                    type='checkbox'
+                    checked={false}
+                    onChange={() => setDone(t.id, true)}
+                    aria-label={`Mark "${t.text}" done`}
+                    className='mt-0.5 accent-black cursor-pointer shrink-0'
+                  />
+                  {editId === t.id ? (
+                    <EditTask
+                      task={t}
+                      focus={editField}
+                      onSave={(text, nextStep) => edit(t.id, text, nextStep)}
+                      onClose={() => setEditId(null)}
+                    />
+                  ) : (
+                    <span
+                      onDoubleClick={() => startEdit(t.id)}
+                      title='Double-click to edit'
+                      className={`font-mono text-[11px] text-zinc-900 leading-snug flex-1 min-w-0 wrap-anywhere ${expanded ? 'wall:text-sm' : ''}`}
+                    >
+                      {t.priority && <span className='sr-only'>{t.priority}: </span>}
+                      {t.text}
+                      {t.nextStep && (
+                        <span
+                          onDoubleClick={(e) => {
+                            e.stopPropagation();
+                            startEdit(t.id, 'nextStep');
+                          }}
+                          className={`block mt-1 text-[10px] text-zinc-600 ${expanded ? 'wall:text-xs' : ''}`}
+                        >
+                          → Next: {t.nextStep}
+                        </span>
+                      )}
+                    </span>
+                  )}
+                  {/* On wider screens the buttons float over the ticket on hover, so the text keeps the full width. */}
+                  <span
+                    className={`flex items-center gap-1.5 shrink-0 text-zinc-500 sm:absolute sm:right-1 sm:top-1 sm:rounded-sm sm:border sm:border-gray-200 sm:bg-white sm:px-1.5 sm:py-1 sm:opacity-0 sm:pointer-events-none sm:group-hover:opacity-100 sm:group-hover:pointer-events-auto sm:group-focus-within:opacity-100 sm:group-focus-within:pointer-events-auto transition-opacity ${
+                      editId === t.id ? 'hidden' : ''
+                    }`}
+                  >
+                    <button
+                      onClick={() => startEdit(t.id)}
+                      aria-label={`Edit "${t.text}"`}
+                      title='Edit the ticket or its next step'
+                      className='hover:text-black cursor-pointer'
+                    >
+                      <Pencil className='w-3 h-3' />
+                    </button>
+                    <label className='relative hover:text-black' title='Urgent or important'>
+                      <Flag className='w-3 h-3' />
+                      <select
+                        value={t.priority ?? ''}
+                        onChange={(e) => setPriority(t.id, (e.target.value || null) as Priority | null)}
+                        aria-label={`Priority of "${t.text}"`}
+                        className='absolute inset-0 opacity-0 cursor-pointer'
+                      >
+                        <option value=''>Normal</option>
+                        {PRIORITIES.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    {/* Touch fallback: drag and drop does not work on phones */}
+                    <label className='relative hover:text-black' title='Move'>
+                      <ArrowRightLeft className='w-3 h-3' />
+                      <select
+                        value={t.lane}
+                        onChange={(e) => move(t.id, e.target.value as Lane)}
+                        aria-label={`Move "${t.text}"`}
+                        className='absolute inset-0 opacity-0 cursor-pointer'
+                      >
+                        {LANES.map((l) => (
+                          <option key={l.id} value={l.id}>
+                            {l.label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <button
+                      onClick={() => remove(t.id)}
+                      aria-label={`Delete "${t.text}"`}
+                      title='Delete'
+                      className='hover:text-brand cursor-pointer'
+                    >
+                      <X className='w-3 h-3' />
+                    </button>
+                  </span>
+                </div>
+              ))}
+              </div>
+            </div>
+            <AddTask onAdd={(text) => add(lane.id, text)} />
+          </div>
+        );
+      })}
+    </div>
+  );
+
   return (
     <>
       <Card slot='focus'
-        title={`Focus board · Week ${today.isoWeek}`}
+        title={title}
         icon={<Target className='w-4 h-4 text-brand' />}
         source='private db'
         className='lg:col-span-2'
+        action={
+          <button
+            onClick={expand}
+            aria-haspopup='dialog'
+            title='See every ticket at once'
+            className='hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-gray-200 hover:border-black bg-white text-[11px] font-mono text-zinc-700 hover:text-black transition-colors cursor-pointer'
+          >
+            <Maximize2 className='w-3.5 h-3.5' /> Expand
+          </button>
+        }
       >
-        <div className='grid grid-cols-1 sm:grid-cols-3 gap-3 flex-1 wall:min-h-0 wall:auto-rows-[minmax(0,1fr)]'>
-          {LANES.map((lane) => {
-            const items = open.filter((t) => t.lane === lane.id);
-            const over = lane.id === 'today' && items.length > TODAY_LIMIT;
-            return (
-              <div
-                key={lane.id}
-                onDragOver={(e) => {
-                  e.preventDefault();
-                  setOverLane(lane.id);
-                }}
-                onDragLeave={() => setOverLane((l) => (l === lane.id ? null : l))}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  const id = e.dataTransfer.getData('text/plain') || dragId;
-                  if (id) move(id, lane.id);
-                  setDragId(null);
-                  setOverLane(null);
-                }}
-                className={`rounded-sm border p-2 flex flex-col gap-1.5 min-h-40 wall:min-h-0 transition-colors ${
-                  overLane === lane.id ? 'border-black bg-gray-100' : 'border-gray-100 bg-gray-50'
-                }`}
-              >
-                <div className='flex items-center justify-between px-1 pt-0.5 pb-1'>
-                  <span className='font-mono text-[11px] font-semibold text-zinc-700 uppercase tracking-wider'>
-                    {lane.label}
-                  </span>
-                  <span className={`font-mono text-[10px] ${over ? 'text-amber-600 font-semibold' : 'text-zinc-500'}`}>
-                    {lane.id === 'today' ? `${items.length}/${TODAY_LIMIT}` : items.length}
-                  </span>
-                </div>
-                {/* Scrolls on the wall layout only; Add stays visible below it */}
-                <div
-                  ref={(el) => {
-                    lists.current[lane.id] = el;
-                  }}
-                  className='flex flex-col gap-1.5 wall:min-h-0 wall:overflow-y-auto wall:[scrollbar-width:thin]'
-                >
-                  {items.map((t) => (
-                    <div
-                      key={t.id}
-                      draggable={editId !== t.id}
-                      onDragStart={(e) => {
-                        e.dataTransfer.setData('text/plain', t.id);
-                        e.dataTransfer.effectAllowed = 'move';
-                        setDragId(t.id);
-                      }}
-                      onDragEnd={() => {
-                        setDragId(null);
-                        setOverLane(null);
-                      }}
-                      className={`group relative border rounded-sm px-2 py-2 flex items-start gap-2 cursor-grab active:cursor-grabbing shadow-2xs ${
-                        t.priority ? PRIORITY_LOOK[t.priority] : 'bg-white border-gray-200 hover:border-zinc-400'
-                      } ${
-                        dragId === t.id ? 'opacity-40' : ''
-                      }`}
-                    >
-                      <input
-                        type='checkbox'
-                        checked={false}
-                        onChange={() => setDone(t.id, true)}
-                        aria-label={`Mark "${t.text}" done`}
-                        className='mt-0.5 accent-black cursor-pointer shrink-0'
-                      />
-                      {editId === t.id ? (
-                        <EditTask text={t.text} onSave={(text) => edit(t.id, text)} onClose={() => setEditId(null)} />
-                      ) : (
-                        <span
-                          onDoubleClick={() => setEditId(t.id)}
-                          title='Double-click to edit'
-                          className='font-mono text-[11px] text-zinc-900 leading-snug flex-1 min-w-0 wrap-anywhere'
-                        >
-                          {t.priority && <span className='sr-only'>{t.priority}: </span>}
-                          {t.text}
-                        </span>
-                      )}
-                      {/* On wider screens the buttons float over the ticket on hover, so the text keeps the full width. */}
-                      <span
-                        className={`flex items-center gap-1.5 shrink-0 text-zinc-500 sm:absolute sm:right-1 sm:top-1 sm:rounded-sm sm:border sm:border-gray-200 sm:bg-white sm:px-1.5 sm:py-1 sm:opacity-0 sm:pointer-events-none sm:group-hover:opacity-100 sm:group-hover:pointer-events-auto sm:group-focus-within:opacity-100 sm:group-focus-within:pointer-events-auto transition-opacity ${
-                          editId === t.id ? 'hidden' : ''
-                        }`}
-                      >
-                        <button
-                          onClick={() => setEditId(t.id)}
-                          aria-label={`Edit "${t.text}"`}
-                          title='Edit'
-                          className='hover:text-black cursor-pointer'
-                        >
-                          <Pencil className='w-3 h-3' />
-                        </button>
-                        <label className='relative hover:text-black' title='Urgent or important'>
-                          <Flag className='w-3 h-3' />
-                          <select
-                            value={t.priority ?? ''}
-                            onChange={(e) => setPriority(t.id, (e.target.value || null) as Priority | null)}
-                            aria-label={`Priority of "${t.text}"`}
-                            className='absolute inset-0 opacity-0 cursor-pointer'
-                          >
-                            <option value=''>Normal</option>
-                            {PRIORITIES.map((p) => (
-                              <option key={p.id} value={p.id}>
-                                {p.label}
-                              </option>
-                            ))}
-                          </select>
-                        </label>
-                        {/* Touch fallback: drag and drop does not work on phones */}
-                        <label className='relative hover:text-black' title='Move'>
-                          <ArrowRightLeft className='w-3 h-3' />
-                          <select
-                            value={t.lane}
-                            onChange={(e) => move(t.id, e.target.value as Lane)}
-                            aria-label={`Move "${t.text}"`}
-                            className='absolute inset-0 opacity-0 cursor-pointer'
-                          >
-                            {LANES.map((l) => (
-                              <option key={l.id} value={l.id}>
-                                {l.label}
-                              </option>
-                            ))}
-                          </select>
-                        </label>
-                        <button
-                          onClick={() => remove(t.id)}
-                          aria-label={`Delete "${t.text}"`}
-                          title='Delete'
-                          className='hover:text-brand cursor-pointer'
-                        >
-                          <X className='w-3 h-3' />
-                        </button>
-                      </span>
-                    </div>
-                  ))}
-                </div>
-                <AddTask onAdd={(text) => add(lane.id, text)} />
-              </div>
-            );
-          })}
-        </div>
+        {expanded ? <div style={{ minHeight: expanded.card }} className='wall:min-h-0!' /> : lanes}
       </Card>
+      {expanded && (
+        <ExpandedBoard title={title} onClose={() => setExpanded(null)}>
+          {lanes}
+        </ExpandedBoard>
+      )}
       <DoneCard done={done} onUndo={(id) => setDone(id, false)} />
     </>
   );
@@ -1664,6 +1824,7 @@ export function DashboardClient({
 
   return (
     <PersistContext.Provider value={persist}>
+      <SaveErrorContext.Provider value={saveError}>
       <HideContext.Provider value={hidden}>
       <div className='min-h-screen bg-gray-50 text-zinc-900 flex flex-col font-sans'>
         <header className='sticky top-0 z-40 border-b border-gray-100 bg-white/90 backdrop-blur-md px-4 sm:px-8 py-3.5 flex items-center justify-between gap-3'>
@@ -1715,7 +1876,7 @@ export function DashboardClient({
         )}
         {saveError && (
           <div role='alert' className='bg-red-50 border-b border-red-200 px-4 py-2 text-center font-mono text-xs text-brand'>
-            A change was not saved. Reload the page to see what is stored.
+            {SAVE_ERROR}
           </div>
         )}
 
@@ -1774,6 +1935,7 @@ export function DashboardClient({
         </footer>
       </div>
       </HideContext.Provider>
+      </SaveErrorContext.Provider>
     </PersistContext.Provider>
   );
 }

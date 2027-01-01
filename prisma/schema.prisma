@@ -21,6 +21,7 @@ model Task {
   text      String
   lane      String
   priority  String? // urgent | important, null = normal
+  nextStep  String? // where to restart, shown under the ticket
   movedAt   DateTime  @default(now()) // order inside a lane
   doneAt    DateTime?
   createdAt DateTime  @default(now())
